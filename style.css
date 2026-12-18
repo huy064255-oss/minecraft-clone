@@ -153,6 +153,204 @@ body {
   margin-bottom: 20px;
 }
 
+/* Multiplayer Badge & Chat */
+#mp-badge {
+  position: fixed;
+  top: 42px;
+  right: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #38bdf8;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #bae6fd;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#chat-box {
+  position: fixed;
+  left: 14px;
+  bottom: 120px;
+  width: min(380px, 85vw);
+  z-index: 12;
+  pointer-events: none;
+}
+
+#chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+}
+
+.chat-line {
+  background: rgba(0, 0, 0, 0.52);
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 2px;
+  text-shadow: 1px 1px 0 #000;
+  word-break: break-word;
+}
+
+#chat-input {
+  width: 100%;
+  padding: 7px 10px;
+  background: rgba(0, 0, 0, 0.78);
+  border: 2px solid #9ca3af;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  pointer-events: auto;
+  outline: none;
+}
+
+/* Worlds & Multiplayer Panels */
+.panel-card {
+  width: min(620px, 94vw);
+  background: rgba(24, 24, 30, 0.94);
+  border: 3px solid #71717a;
+  padding: 22px 24px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+.panel-card h2 {
+  font-size: 22px;
+  margin-bottom: 16px;
+  text-align: center;
+  text-shadow: 2px 2px 0 #000;
+}
+
+.create-world-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.create-world-row input,
+.mp-field input,
+.mp-box input {
+  flex: 1;
+  padding: 8px 10px;
+  background: #18181b;
+  border: 2px solid #52525b;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.worlds-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.world-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid #3f3f46;
+}
+
+.world-item.selected {
+  border-color: #7ee787;
+  background: rgba(126, 231, 135, 0.12);
+}
+
+.world-meta {
+  font-size: 11px;
+  color: #a1a1aa;
+  margin-top: 3px;
+}
+
+.world-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mc-btn-small {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.mc-btn-danger {
+  background: #991b1b;
+  box-shadow: inset 0 2px 0 #ef4444, inset 0 -3px 0 #7f1d1d;
+}
+
+.mp-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+
+.mp-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.mp-box {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #3f3f46;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-box h3 {
+  font-size: 15px;
+  color: #fde047;
+}
+
+.mp-desc {
+  font-size: 12px;
+  color: #a1a1aa;
+  line-height: 1.4;
+}
+
+.mp-room-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(20, 83, 45, 0.5);
+  border: 1px solid #4ade80;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.mp-status {
+  margin-top: 12px;
+  font-size: 12px;
+  min-height: 18px;
+  color: #93c5fd;
+  text-align: center;
+}
+
+.panel-footer {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .mp-columns,
+  .create-world-row {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+}
+
 /* Hotbar */
 #hotbar {
   position: fixed;

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VoxelCraft — Three.js Minecraft Clone</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -31,6 +32,15 @@
   <!-- Movement State Badge -->
   <div id="state-badge" class="hidden"></div>
 
+  <!-- Multiplayer Room Badge -->
+  <div id="mp-badge" class="hidden"></div>
+
+  <!-- In-game Chat -->
+  <div id="chat-box" class="hidden">
+    <div id="chat-messages"></div>
+    <input id="chat-input" type="text" class="hidden" maxlength="140" placeholder="Type message and press Enter..." />
+  </div>
+
   <!-- Block Name Toast -->
   <div id="block-toast" class="hidden">Grass Block</div>
 
@@ -52,8 +62,9 @@
 
     <div class="mc-menu-buttons">
       <button id="btn-menu-play" class="mc-btn mc-btn-primary">Play World</button>
+      <button id="btn-menu-worlds" class="mc-btn">Worlds</button>
+      <button id="btn-menu-mp" class="mc-btn">Multiplayer</button>
       <button id="btn-menu-mode" class="mc-btn">Game Mode: Survival</button>
-      <button id="btn-menu-new" class="mc-btn">Generate New World</button>
       <button id="btn-menu-controls" class="mc-btn">Controls</button>
     </div>
 
@@ -68,6 +79,7 @@
         <div><span>E</span> Inventory</div>
         <div><span>1 - 9 / Scroll</span> Hotbar</div>
         <div><span>M</span> Cycle Game Mode</div>
+        <div><span>T</span> Chat (Multiplayer)</div>
         <div><span>F3</span> Debug HUD</div>
       </div>
     </div>
@@ -83,8 +95,57 @@
       <div class="mc-menu-buttons">
         <button id="btn-resume" class="mc-btn mc-btn-primary">Back to Game</button>
         <button id="btn-pause-mode" class="mc-btn">Game Mode: Survival</button>
-        <button id="btn-pause-new" class="mc-btn">New World</button>
+        <button id="btn-pause-mp" class="mc-btn">Multiplayer</button>
         <button id="btn-quit-title" class="mc-btn">Save &amp; Quit to Title</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Worlds Manager Screen -->
+  <div id="worlds-menu" class="screen-overlay hidden">
+    <div class="panel-card">
+      <h2>Select World</h2>
+      <div class="create-world-row">
+        <input id="input-world-name" type="text" maxlength="24" placeholder="New world name..." />
+        <input id="input-world-seed" type="number" placeholder="Seed (optional)" />
+        <button id="btn-create-world" class="mc-btn mc-btn-primary">Create</button>
+      </div>
+      <div id="worlds-list" class="worlds-list"></div>
+      <div class="panel-footer">
+        <button id="btn-worlds-back" class="mc-btn">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multiplayer Screen -->
+  <div id="mp-menu" class="screen-overlay hidden">
+    <div class="panel-card">
+      <h2>Multiplayer (P2P)</h2>
+      <div class="mp-field">
+        <label for="input-player-name">Player Name</label>
+        <input id="input-player-name" type="text" maxlength="16" value="Player" />
+      </div>
+      <div class="mp-columns">
+        <div class="mp-box">
+          <h3>Host Current World</h3>
+          <p class="mp-desc">Share your active world with friends via a room code.</p>
+          <button id="btn-mp-host" class="mc-btn mc-btn-primary">Host Room</button>
+          <div id="mp-room-display" class="mp-room-display hidden">
+            <span>Code: <strong id="mp-room-code">VC-0000</strong></span>
+            <button id="btn-mp-copy" class="mc-btn mc-btn-small">Copy</button>
+          </div>
+        </div>
+        <div class="mp-box">
+          <h3>Join Friend's World</h3>
+          <p class="mp-desc">Enter the 4-digit room code from the host.</p>
+          <input id="input-room-code" type="text" maxlength="8" placeholder="e.g. VC-4829" />
+          <button id="btn-mp-join" class="mc-btn">Join Room</button>
+        </div>
+      </div>
+      <p id="mp-status" class="mp-status"></p>
+      <div class="panel-footer">
+        <button id="btn-mp-disconnect" class="mc-btn hidden">Disconnect</button>
+        <button id="btn-mp-back" class="mc-btn">Back</button>
       </div>
     </div>
   </div>

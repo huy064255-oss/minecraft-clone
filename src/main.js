@@ -6,12 +6,13 @@ import {
   INVENTORY_BLOCKS,
   getBlockTile,
 } from './blocks.js';
+import { MultiplayerManager } from './multiplayer.js';
 import { GAME_MODES, Player } from './player.js';
 import { raycastVoxel } from './raycast.js';
+import { WorldStorage } from './storage.js';
 import { createTextureAtlas, drawTileIcon } from './textures.js';
 import { CHUNK_HEIGHT, World } from './world.js';
 
-const SAVE_KEY = 'voxelcraft_save_v1';
 const HOTBAR_SAVE_KEY = 'voxelcraft_hotbar_v1';
 const MODE_SAVE_KEY = 'voxelcraft_mode_v1';
 
@@ -30,22 +31,47 @@ const mainMenu = document.getElementById('main-menu');
 const pauseMenu = document.getElementById('pause-menu');
 const inventoryMenu = document.getElementById('inventory-menu');
 const deathMenu = document.getElementById('death-menu');
+const worldsMenu = document.getElementById('worlds-menu');
+const mpMenu = document.getElementById('mp-menu');
 const deathReasonEl = document.getElementById('death-reason');
 const controlsPanel = document.getElementById('controls-panel');
 const splashTextEl = document.getElementById('splash-text');
 const saveStatus = document.getElementById('save-status');
 
 const btnMenuPlay = document.getElementById('btn-menu-play');
+const btnMenuWorlds = document.getElementById('btn-menu-worlds');
+const btnMenuMp = document.getElementById('btn-menu-mp');
 const btnMenuMode = document.getElementById('btn-menu-mode');
-const btnMenuNew = document.getElementById('btn-menu-new');
 const btnMenuControls = document.getElementById('btn-menu-controls');
 const btnResume = document.getElementById('btn-resume');
 const btnPauseMode = document.getElementById('btn-pause-mode');
-const btnPauseNew = document.getElementById('btn-pause-new');
+const btnPauseMp = document.getElementById('btn-pause-mp');
 const btnQuitTitle = document.getElementById('btn-quit-title');
 const btnInvClose = document.getElementById('btn-inv-close');
 const btnRespawn = document.getElementById('btn-respawn');
 const btnDeathTitle = document.getElementById('btn-death-title');
+
+const inputWorldName = document.getElementById('input-world-name');
+const inputWorldSeed = document.getElementById('input-world-seed');
+const btnCreateWorld = document.getElementById('btn-create-world');
+const worldsListEl = document.getElementById('worlds-list');
+const btnWorldsBack = document.getElementById('btn-worlds-back');
+
+const inputPlayerName = document.getElementById('input-player-name');
+const btnMpHost = document.getElementById('btn-mp-host');
+const mpRoomDisplay = document.getElementById('mp-room-display');
+const mpRoomCodeEl = document.getElementById('mp-room-code');
+const btnMpCopy = document.getElementById('btn-mp-copy');
+const inputRoomCode = document.getElementById('input-room-code');
+const btnMpJoin = document.getElementById('btn-mp-join');
+const mpStatusEl = document.getElementById('mp-status');
+const btnMpDisconnect = document.getElementById('btn-mp-disconnect');
+const btnMpBack = document.getElementById('btn-mp-back');
+
+const mpBadge = document.getElementById('mp-badge');
+const chatBox = document.getElementById('chat-box');
+const chatMessagesEl = document.getElementById('chat-messages');
+const chatInput = document.getElementById('chat-input');
 
 const crosshair = document.getElementById('crosshair');
 const statusBarsEl = document.getElementById('status-bars');
@@ -96,16 +122,22 @@ const sunLight = new THREE.DirectionalLight(0xfff5e4, 0.65);
 sunLight.position.set(40, 80, 30);
 scene.add(sunLight);
 
-// Texture Atlas & World
+// Texture Atlas, Storage & World
 const { texture: atlasTexture, canvas: atlasCanvas } = createTextureAtlas();
+const storage = new WorldStorage();
 const world = new World(scene, atlasTexture);
 
-const savedRaw = localStorage.getItem(SAVE_KEY);
-if (savedRaw && world.loadEdits(savedRaw)) {
-  saveStatus.textContent = `Saved world ready (Seed: ${world.seed})`;
-} else {
-  saveStatus.textContent = `New world ready (Seed: ${world.seed})`;
+function loadWorldIntoScene(seed, editsArray) {
+  world.clearAll();
+  world.seed = seed;
+  world.noise = new world.noise.constructor(seed);
+  world.edits = new Map(Array.isArray(editsArray) ? editsArray : []);
+  world.buildInitialChunks(8, 8);
 }
+
+const activeSave = storage.getActiveWorld();
+loadWorldIntoScene(activeSave.seed, activeSave.edits);
+saveStatus.textContent = `Active World: "${activeSave.name}" (Seed: ${activeSave.seed})`;
 
 // Player
 const player = new Player(camera, world);
@@ -113,8 +145,60 @@ const savedMode = localStorage.getItem(MODE_SAVE_KEY);
 if (savedMode && GAME_MODES.includes(savedMode)) {
   player.setGameMode(savedMode);
 }
-world.buildInitialChunks(8, 8);
 player.spawnAt(8, 8);
+
+// Multiplayer Manager
+let mpReturnState = 'menu';
+
+function appendChatLine(sender, text) {
+  const line = document.createElement('div');
+  line.className = 'chat-line';
+  line.textContent = sender === 'System' ? `* ${text}` : `<${sender}> ${text}`;
+  chatMessagesEl.appendChild(line);
+  while (chatMessagesEl.children.length > 8) {
+    chatMessagesEl.removeChild(chatMessagesEl.firstChild);
+  }
+  chatBox.classList.remove('hidden');
+}
+
+function updateMpBadge() {
+  if (mp.isConnected && gameState === 'playing') {
+    mpBadge.textContent = `Room VC-${mp.roomCode} • ${mp.playerCount} online`;
+    mpBadge.classList.remove('hidden');
+  } else {
+    mpBadge.classList.add('hidden');
+  }
+}
+
+const mp = new MultiplayerManager(scene, {
+  onStatus: (text, isError = false) => {
+    mpStatusEl.textContent = text;
+    mpStatusEl.style.color = isError ? '#fca5a5' : '#93c5fd';
+  },
+  onRoomReady: (code) => {
+    mpRoomCodeEl.textContent = `VC-${code}`;
+    mpRoomDisplay.classList.remove('hidden');
+    btnMpDisconnect.classList.remove('hidden');
+    updateMpBadge();
+  },
+  onJoined: () => {
+    btnMpDisconnect.classList.remove('hidden');
+    startOrResumeGame();
+  },
+  onWorldInit: (seed, edits) => {
+    loadWorldIntoScene(seed, edits);
+    player.spawnAt(8, 8);
+  },
+  onRemoteBlock: (x, y, z, blockId) => {
+    world.setBlock(x, y, z, blockId);
+  },
+  onChat: (sender, text) => {
+    appendChatLine(sender, text);
+  },
+  onPeerCountChange: () => {
+    updateMpBadge();
+  },
+});
 
 function formatModeName(mode) {
   return mode.charAt(0).toUpperCase() + mode.slice(1);
@@ -255,16 +339,19 @@ function selectSlot(index, showToast = true) {
 buildHotbar();
 buildInventoryUI();
 
-// Game State Management: 'menu' | 'playing' | 'paused' | 'inventory' | 'dead'
+// Game State Management: 'menu' | 'playing' | 'paused' | 'inventory' | 'dead' | 'worlds' | 'mp' | 'chat'
 let gameState = 'menu';
 let panoramaYaw = 0;
 
 function updateHudVisibility() {
-  const showHud = gameState === 'playing';
+  const showHud = gameState === 'playing' || gameState === 'chat';
   const isSpec = player.gameMode === 'spectator';
-  crosshair.classList.toggle('hidden', !showHud || isSpec);
+  crosshair.classList.toggle('hidden', gameState !== 'playing' || isSpec);
   hotbarEl.classList.toggle('hidden', (!showHud && gameState !== 'inventory') || isSpec);
   statusBarsEl.classList.toggle('hidden', !showHud || isSpec);
+  chatBox.classList.toggle('hidden', !showHud && chatMessagesEl.children.length === 0);
+  chatInput.classList.toggle('hidden', gameState !== 'chat');
+  updateMpBadge();
 }
 
 function renderStatusBars() {
@@ -301,6 +388,8 @@ function setGameState(nextState) {
   pauseMenu.classList.toggle('hidden', nextState !== 'paused');
   inventoryMenu.classList.toggle('hidden', nextState !== 'inventory');
   deathMenu.classList.toggle('hidden', nextState !== 'dead');
+  worldsMenu.classList.toggle('hidden', nextState !== 'worlds');
+  mpMenu.classList.toggle('hidden', nextState !== 'mp');
 
   updateHudVisibility();
 
@@ -311,6 +400,16 @@ function setGameState(nextState) {
   if (nextState === 'inventory') {
     buildInventoryHotbar();
     invHoverName.textContent = 'Select a block';
+  }
+  if (nextState === 'worlds') {
+    renderWorldsList();
+  }
+  if (nextState === 'chat') {
+    if (document.pointerLockElement === renderer.domElement) {
+      document.exitPointerLock();
+    }
+    chatInput.value = '';
+    chatInput.focus();
   }
   if (nextState === 'dead') {
     deathReasonEl.textContent = player.deathReason || 'You died';
@@ -326,24 +425,64 @@ function startOrResumeGame() {
   renderer.domElement.requestPointerLock();
 }
 
-function regenerateWorld() {
-  localStorage.removeItem(SAVE_KEY);
-  world.clearAll();
-  const newSeed = Math.floor(Math.random() * 900000) + 100000;
-  world.seed = newSeed;
-  world.noise = new world.noise.constructor(newSeed);
-  world.buildInitialChunks(8, 8);
-  player.spawnAt(8, 8);
-  saveStatus.textContent = `Generated new world (Seed: ${newSeed})`;
+function renderWorldsList() {
+  worldsListEl.innerHTML = '';
+  storage.worlds.forEach((w) => {
+    const item = document.createElement('div');
+    item.className = 'world-item' + (w.id === storage.activeWorldId ? ' selected' : '');
+
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = w.name;
+    const meta = document.createElement('div');
+    meta.className = 'world-meta';
+    const dateStr = new Date(w.updatedAt || w.createdAt).toLocaleDateString();
+    meta.textContent = `Seed: ${w.seed} • Edits: ${w.edits?.length || 0} • ${dateStr}`;
+    info.appendChild(title);
+    info.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'world-actions';
+
+    const playBtn = document.createElement('button');
+    playBtn.className = 'mc-btn mc-btn-primary mc-btn-small';
+    playBtn.textContent = 'Play';
+    playBtn.addEventListener('click', () => {
+      storage.setActiveWorld(w.id);
+      loadWorldIntoScene(w.seed, w.edits);
+      player.spawnAt(8, 8);
+      saveStatus.textContent = `Active World: "${w.name}" (Seed: ${w.seed})`;
+      startOrResumeGame();
+    });
+    actions.appendChild(playBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'mc-btn mc-btn-danger mc-btn-small';
+    delBtn.textContent = 'Delete';
+    delBtn.addEventListener('click', () => {
+      storage.deleteWorld(w.id);
+      const next = storage.getActiveWorld();
+      loadWorldIntoScene(next.seed, next.edits);
+      player.spawnAt(8, 8);
+      saveStatus.textContent = `Active World: "${next.name}" (Seed: ${next.seed})`;
+      renderWorldsList();
+    });
+    actions.appendChild(delBtn);
+
+    item.appendChild(info);
+    item.appendChild(actions);
+    worldsListEl.appendChild(item);
+  });
 }
 
 // Menu Event Listeners
 btnMenuPlay.addEventListener('click', startOrResumeGame);
-btnMenuMode.addEventListener('click', () => cycleGameMode(false));
-
-btnMenuNew.addEventListener('click', () => {
-  regenerateWorld();
+btnMenuWorlds.addEventListener('click', () => setGameState('worlds'));
+btnMenuMp.addEventListener('click', () => {
+  mpReturnState = 'menu';
+  setGameState('mp');
 });
+btnMenuMode.addEventListener('click', () => cycleGameMode(false));
 
 btnMenuControls.addEventListener('click', () => {
   controlsPanel.classList.toggle('hidden');
@@ -351,10 +490,9 @@ btnMenuControls.addEventListener('click', () => {
 
 btnResume.addEventListener('click', startOrResumeGame);
 btnPauseMode.addEventListener('click', () => cycleGameMode(false));
-
-btnPauseNew.addEventListener('click', () => {
-  regenerateWorld();
-  startOrResumeGame();
+btnPauseMp.addEventListener('click', () => {
+  mpReturnState = 'paused';
+  setGameState('mp');
 });
 
 btnQuitTitle.addEventListener('click', () => {
@@ -372,6 +510,59 @@ btnRespawn.addEventListener('click', () => {
 btnDeathTitle.addEventListener('click', () => {
   player.spawnAt(8, 8);
   setGameState('menu');
+});
+
+// Worlds Screen Listeners
+btnCreateWorld.addEventListener('click', () => {
+  const name = inputWorldName.value;
+  const seedRaw = inputWorldSeed.value.trim();
+  const seedNum = seedRaw ? Number(seedRaw) : undefined;
+  const created = storage.createWorld(name, seedNum, []);
+  inputWorldName.value = '';
+  inputWorldSeed.value = '';
+  loadWorldIntoScene(created.seed, created.edits);
+  player.spawnAt(8, 8);
+  saveStatus.textContent = `Active World: "${created.name}" (Seed: ${created.seed})`;
+  renderWorldsList();
+});
+
+btnWorldsBack.addEventListener('click', () => setGameState('menu'));
+
+// Multiplayer Screen Listeners
+btnMpHost.addEventListener('click', () => {
+  mp.hostGame(inputPlayerName.value, () => ({
+    seed: world.seed,
+    edits: Array.from(world.edits.entries()),
+  }));
+});
+
+btnMpCopy.addEventListener('click', () => {
+  navigator.clipboard?.writeText(mpRoomCodeEl.textContent);
+  mpStatusEl.textContent = `Copied ${mpRoomCodeEl.textContent} to clipboard!`;
+});
+
+btnMpJoin.addEventListener('click', () => {
+  mp.joinGame(inputRoomCode.value, inputPlayerName.value);
+});
+
+btnMpDisconnect.addEventListener('click', () => {
+  mp.disconnect();
+  mpRoomDisplay.classList.add('hidden');
+  btnMpDisconnect.classList.add('hidden');
+  mpStatusEl.textContent = 'Disconnected.';
+});
+
+btnMpBack.addEventListener('click', () => setGameState(mpReturnState));
+
+// Chat Input
+chatInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.code === 'Enter') {
+    mp.sendChat(chatInput.value);
+    startOrResumeGame();
+  } else if (e.code === 'Escape') {
+    startOrResumeGame();
+  }
 });
 
 // Pointer Lock Handling
@@ -411,6 +602,12 @@ window.addEventListener('keydown', (e) => {
       startOrResumeGame();
       return;
     }
+  }
+
+  if (e.code === 'KeyT' && gameState === 'playing') {
+    e.preventDefault();
+    setGameState('chat');
+    return;
   }
 
   if (e.code === 'KeyM' && gameState === 'playing') {
@@ -458,7 +655,11 @@ const rayDir = new THREE.Vector3();
 let currentTarget = null;
 
 function saveWorld() {
-  localStorage.setItem(SAVE_KEY, world.serializeEdits());
+  if (mp.role === 'client') return; // Clients don't overwrite host's local world
+  const active = storage.getActiveWorld();
+  if (active) {
+    storage.saveWorldEdits(active.id, world.seed, Array.from(world.edits.entries()));
+  }
 }
 
 window.addEventListener('mousedown', (e) => {
@@ -468,6 +669,7 @@ window.addEventListener('mousedown', (e) => {
     const { x, y, z, blockId } = currentTarget;
     if (!BLOCK_DATA[blockId]?.unbreakable) {
       world.setBlock(x, y, z, BLOCK.AIR);
+      mp.sendBlockEdit(x, y, z, BLOCK.AIR);
       saveWorld();
     }
   } else if (e.button === 2) {
@@ -479,6 +681,7 @@ window.addEventListener('mousedown', (e) => {
     if (ty >= 0 && ty < CHUNK_HEIGHT && !player.intersectsBlock(tx, ty, tz)) {
       const placeId = hotbarBlocks[selectedSlot];
       world.setBlock(tx, ty, tz, placeId);
+      mp.sendBlockEdit(tx, ty, tz, placeId);
       saveWorld();
     }
   }
@@ -541,7 +744,7 @@ function animate(now) {
     fpsTimer = 0;
   }
 
-  if (gameState === 'menu') {
+  if (gameState === 'menu' || gameState === 'worlds' || gameState === 'mp') {
     // 3D Panorama camera slowly orbiting over the voxel world
     panoramaYaw += dt * 0.1;
     const surface = world.getSurfaceHeight(8, 8);
@@ -552,12 +755,15 @@ function animate(now) {
   } else if (gameState === 'playing') {
     player.update(dt);
     world.updateAround(player.position.x, player.position.z);
+    mp.sendPlayerState(player);
     if (player.dead) {
       setGameState('dead');
     } else {
       renderStatusBars();
     }
   }
+
+  mp.updateAvatars(dt);
 
   updateEnvironmentAndFov(dt);
 
