@@ -16,6 +16,14 @@ export const BLOCK = {
   COAL_ORE: 13,
 };
 
+// Virtual item IDs (>= 100) for armor & non-placeable items
+export const ITEM = {
+  HELMET_STONE: 101,
+  CHEST_STONE: 102,
+  LEGS_STONE: 103,
+  BOOTS_STONE: 104,
+};
+
 // Texture tile indices in the 16x16-tile atlas (see textures.js)
 export const TILE = {
   GRASS_TOP: 0,
@@ -132,7 +140,41 @@ export const BLOCK_DATA = {
     hardness: 2.5,
     tiles: { top: TILE.COAL_ORE, bottom: TILE.COAL_ORE, side: TILE.COAL_ORE },
   },
+  [ITEM.HELMET_STONE]: {
+    name: 'Stone Helmet',
+    armorSlot: 'helmet',
+    defense: 2,
+    icon: '🪖',
+  },
+  [ITEM.CHEST_STONE]: {
+    name: 'Stone Chestplate',
+    armorSlot: 'chestplate',
+    defense: 4,
+    icon: '🛡️',
+  },
+  [ITEM.LEGS_STONE]: {
+    name: 'Stone Leggings',
+    armorSlot: 'leggings',
+    defense: 3,
+    icon: '👖',
+  },
+  [ITEM.BOOTS_STONE]: {
+    name: 'Stone Boots',
+    armorSlot: 'boots',
+    defense: 2,
+    icon: '🥾',
+  },
 };
+
+export function getBlockDrop(blockId) {
+  if (blockId === BLOCK.GRASS) return BLOCK.DIRT;
+  if (blockId === BLOCK.STONE) return BLOCK.COBBLESTONE;
+  return blockId;
+}
+
+export function isPlaceableBlock(id) {
+  return id > 0 && id < 100 && Boolean(BLOCK_DATA[id]?.solid);
+}
 
 export const DEFAULT_HOTBAR_BLOCKS = [
   BLOCK.GRASS,

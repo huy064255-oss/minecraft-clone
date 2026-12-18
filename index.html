@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VoxelCraft — Three.js Minecraft Clone</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -45,9 +45,12 @@
   <!-- Block Name Toast -->
   <div id="block-toast" class="hidden">Grass Block</div>
 
-  <!-- Survival Status Bars (Health & Oxygen) -->
+  <!-- Survival Status Bars (Health, Armor & Oxygen) -->
   <div id="status-bars" class="hidden">
-    <div id="health-bar" class="bar-row"></div>
+    <div class="bar-stack">
+      <div id="armor-bar" class="bar-row hidden"></div>
+      <div id="health-bar" class="bar-row"></div>
+    </div>
     <div id="oxygen-bar" class="bar-row hidden"></div>
   </div>
 
@@ -204,18 +207,41 @@
   <div id="inventory-menu" class="screen-overlay hidden">
     <div class="inv-window">
       <div class="inv-header">
-        <span>Block Inventory</span>
-        <span id="inv-hover-name" class="inv-hover-name">Select a block</span>
+        <span>Survival Inventory</span>
+        <span id="inv-hover-name" class="inv-hover-name">Empty</span>
       </div>
-      <div id="inv-grid" class="inv-grid"></div>
-      <div class="inv-divider">Hotbar (click slot to select, click block above to equip)</div>
+
+      <div class="inv-top-row">
+        <div class="inv-armor-col">
+          <div class="inv-sub-label">Armor (<span id="inv-defense">0</span> Def)</div>
+          <div id="inv-armor-slots" class="inv-armor-slots"></div>
+        </div>
+
+        <div class="inv-craft-col">
+          <div class="inv-sub-label">Crafting (2×2)</div>
+          <div class="inv-craft-row">
+            <div id="inv-craft-grid" class="inv-craft-grid"></div>
+            <span class="craft-arrow">→</span>
+            <div id="inv-craft-out" class="inv-slot inv-craft-out"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="inv-recipes-hint">
+        Recipes: 1 Log → 4 Planks • 4 Sand → 4 Glass • 4 Planks → 4 Bricks • Cobble: Top2=Helmet, All4=Chest, Left2=Legs, Bot2=Boots
+      </div>
+
+      <div id="inv-grid" class="inv-grid-survival"></div>
+      <div class="inv-divider">Hotbar</div>
       <div id="inv-hotbar" class="inv-hotbar"></div>
       <div class="inv-footer">
-        <button id="btn-inv-close" class="mc-btn">Close (E)</button>
+        <span class="inv-tip">Left-click: move/stack • Right-click: place 1 / split</span>
+        <button id="btn-inv-close" class="mc-btn mc-btn-small">Close (E)</button>
       </div>
     </div>
+    <div id="held-item" class="held-item hidden"></div>
   </div>
 
-  <script type="module" src="./src/main.js?v=6"></script>
+  <script type="module" src="./src/main.js?v=7"></script>
 </body>
 </html>

@@ -132,7 +132,10 @@ export class Player {
 
   takeDamage(amount, reason) {
     if (this.gameMode === 'spectator' || this.dead || amount <= 0) return;
-    this.health = Math.max(0, this.health - amount);
+    const defense = this.getDefense ? this.getDefense() : 0;
+    // Each defense point reduces incoming damage by ~6% (max ~66%)
+    const mitigated = Math.max(1, Math.round(amount * (1 - Math.min(0.66, defense * 0.06))));
+    this.health = Math.max(0, this.health - mitigated);
     if (this.health === 0) {
       this.dead = true;
       this.deathReason = reason;

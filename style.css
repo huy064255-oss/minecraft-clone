@@ -121,9 +121,27 @@ body {
   z-index: 10;
 }
 
+.bar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
 .bar-row {
   display: flex;
   gap: 2px;
+}
+
+.armor-icon {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  background: #3f3f46;
+  border: 2px solid #000;
+}
+
+.armor-icon.full {
+  background: #d4d4d8;
 }
 
 .heart-icon {
@@ -441,6 +459,23 @@ body {
   image-rendering: pixelated;
 }
 
+.slot-count {
+  position: absolute;
+  bottom: 1px;
+  right: 3px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #ffffff;
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000;
+  pointer-events: none;
+}
+
+.slot-emoji {
+  font-size: 22px;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .hotbar-key {
   position: absolute;
   top: 2px;
@@ -609,7 +644,7 @@ body {
 
 /* Inventory Window */
 .inv-window {
-  width: min(490px, 94vw);
+  width: min(470px, 95vw);
   background: #c6c6c6;
   color: #27272a;
   border: 3px solid #000;
@@ -617,7 +652,119 @@ body {
     inset 3px 3px 0 #ffffff,
     inset -3px -3px 0 #555555,
     0 20px 50px rgba(0, 0, 0, 0.75);
-  padding: 16px;
+  padding: 14px;
+}
+
+.inv-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.inv-sub-label {
+  font-size: 11px;
+  font-weight: bold;
+  color: #3f3f46;
+  margin-bottom: 4px;
+}
+
+.inv-armor-slots {
+  display: flex;
+  gap: 4px;
+}
+
+.inv-craft-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inv-craft-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 42px);
+  gap: 4px;
+}
+
+.craft-arrow {
+  font-size: 20px;
+  font-weight: bold;
+  color: #3f3f46;
+}
+
+.inv-craft-out {
+  width: 46px;
+  height: 46px;
+}
+
+.inv-recipes-hint {
+  font-size: 10px;
+  color: #3f3f46;
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid #888;
+  padding: 4px 6px;
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+
+.inv-grid-survival {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  background: #8b8b8b;
+  padding: 6px;
+  border: 2px solid #373737;
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
+}
+
+.inv-slot {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  background: #8b8b8b;
+  border: 2px solid #373737;
+  box-shadow: inset 2px 2px 0 #555555, inset -2px -2px 0 #d4d4d4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.inv-slot-placeholder {
+  font-size: 16px;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.inv-footer {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.inv-tip {
+  font-size: 10px;
+  color: #3f3f46;
+}
+
+.held-item {
+  position: fixed;
+  width: 38px;
+  height: 38px;
+  pointer-events: none;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+}
+
+.held-item canvas {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
 }
 
 .inv-header {

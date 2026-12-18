@@ -2,12 +2,19 @@ import * as THREE from 'three';
 import {
   BLOCK,
   BLOCK_DATA,
-  DEFAULT_HOTBAR_BLOCKS,
-  INVENTORY_BLOCKS,
+  getBlockDrop,
   getBlockTile,
+  isPlaceableBlock,
 } from './blocks.js';
 import { executeChatCommand } from './commands.js';
 import { GitHubAuth } from './githubAuth.js';
+import {
+  ARMOR_SLOTS,
+  HOTBAR_SIZE,
+  MAX_STACK,
+  MAIN_INV_SIZE,
+  SurvivalInventory,
+} from './inventory.js';
 import { MultiplayerManager } from './multiplayer.js';
 import { GAME_MODES, Player } from './player.js';
 import { raycastVoxel } from './raycast.js';
@@ -92,12 +99,18 @@ const crosshair = document.getElementById('crosshair');
 const miningBarEl = document.getElementById('mining-bar');
 const miningFillEl = document.getElementById('mining-fill');
 const statusBarsEl = document.getElementById('status-bars');
+const armorBarEl = document.getElementById('armor-bar');
 const healthBarEl = document.getElementById('health-bar');
 const oxygenBarEl = document.getElementById('oxygen-bar');
 const hotbarEl = document.getElementById('hotbar');
+const invArmorSlotsEl = document.getElementById('inv-armor-slots');
+const invDefenseEl = document.getElementById('inv-defense');
+const invCraftGridEl = document.getElementById('inv-craft-grid');
+const invCraftOutEl = document.getElementById('inv-craft-out');
 const invGridEl = document.getElementById('inv-grid');
 const invHotbarEl = document.getElementById('inv-hotbar');
 const invHoverName = document.getElementById('inv-hover-name');
+const heldItemEl = document.getElementById('held-item');
 const blockToast = document.getElementById('block-toast');
 
 const debugHud = document.getElementById('debug-hud');
@@ -139,21 +152,23 @@ const sunLight = new THREE.DirectionalLight(0xfff5e4, 0.65);
 sunLight.position.set(40, 80, 30);
 scene.add(sunLight);
 
-// Texture Atlas, Storage & World
+// Texture Atlas, Storage, Inventory & World
 const { texture: atlasTexture, canvas: atlasCanvas } = createTextureAtlas();
 const storage = new WorldStorage();
+const inventory = new SurvivalInventory();
 const world = new World(scene, atlasTexture);
 
-function loadWorldIntoScene(seed, editsArray) {
+function loadWorldIntoScene(seed, editsArray, worldId = null) {
   world.clearAll();
   world.seed = seed;
   world.noise = new world.noise.constructor(seed);
   world.edits = new Map(Array.isArray(editsArray) ? editsArray : []);
   world.buildInitialChunks(8, 8);
+  inventory.loadForWorld(worldId || storage.getActiveWorld()?.id || 'mp_guest');
 }
 
 const activeSave = storage.getActiveWorld();
-loadWorldIntoScene(activeSave.seed, activeSave.edits);
+loadWorldIntoScene(activeSave.seed, activeSave.edits, activeSave.id);
 saveStatus.textContent = `Active World: "${activeSave.name}" (Seed: ${activeSave.seed})`;
 
 // GitHub Auth
@@ -180,6 +195,7 @@ updateGitHubUI();
 
 // Player
 const player = new Player(camera, world);
+player.getDefense = () => inventory.getTotalDefense();
 const savedMode = localStorage.getItem(MODE_SAVE_KEY);
 if (savedMode && GAME_MODES.includes(savedMode)) {
   player.setGameMode(savedMode);
@@ -284,32 +300,49 @@ const miningOverlayMesh = new THREE.Mesh(miningOverlayGeo, miningOverlayMat);
 miningOverlayMesh.visible = false;
 scene.add(miningOverlayMesh);
 
-// Hotbar & Inventory State
-let hotbarBlocks = [...DEFAULT_HOTBAR_BLOCKS];
-try {
-  const savedHotbar = JSON.parse(localStorage.getItem(HOTBAR_SAVE_KEY) || 'null');
-  if (Array.isArray(savedHotbar) && savedHotbar.length === 9) {
-    hotbarBlocks = savedHotbar;
-  }
-} catch {
-  // Use defaults
-}
-
+// Hotbar & Survival Inventory UI
 let selectedSlot = 0;
 let toastTimer = null;
 
-function createBlockIconCanvas(blockId) {
-  const iconCanvas = document.createElement('canvas');
-  iconCanvas.width = 16;
-  iconCanvas.height = 16;
-  const tile = getBlockTile(blockId, 'side');
-  drawTileIcon(atlasCanvas, iconCanvas, tile);
-  return iconCanvas;
+function createItemVisual(stack) {
+  const frag = document.createDocumentFragment();
+  if (!stack) return frag;
+
+  const info = BLOCK_DATA[stack.id];
+  if (info?.icon) {
+    const emoji = document.createElement('span');
+    emoji.className = 'slot-emoji';
+    emoji.textContent = info.icon;
+    frag.appendChild(emoji);
+  } else {
+    const iconCanvas = document.createElement('canvas');
+    iconCanvas.width = 16;
+    iconCanvas.height = 16;
+    const tile = getBlockTile(stack.id, 'side');
+    drawTileIcon(atlasCanvas, iconCanvas, tile);
+    frag.appendChild(iconCanvas);
+  }
+
+  if (stack.count > 1) {
+    const countEl = document.createElement('span');
+    countEl.className = 'slot-count';
+    countEl.textContent = String(stack.count);
+    frag.appendChild(countEl);
+  }
+  return frag;
+}
+
+function saveInventory() {
+  if (mp.role === 'client') return;
+  const active = storage.getActiveWorld();
+  if (active) {
+    inventory.saveForWorld(active.id);
+  }
 }
 
 function buildHotbar() {
   hotbarEl.innerHTML = '';
-  hotbarBlocks.forEach((blockId, idx) => {
+  for (let idx = 0; idx < HOTBAR_SIZE; idx++) {
     const slot = document.createElement('div');
     slot.className = 'hotbar-slot' + (idx === selectedSlot ? ' active' : '');
 
@@ -318,68 +351,216 @@ function buildHotbar() {
     keyLabel.textContent = String(idx + 1);
     slot.appendChild(keyLabel);
 
-    slot.appendChild(createBlockIconCanvas(blockId));
+    const stack = inventory.slots[idx];
+    if (stack) {
+      slot.appendChild(createItemVisual(stack));
+    }
     hotbarEl.appendChild(slot);
+  }
+}
+
+function renderHeldItem() {
+  heldItemEl.innerHTML = '';
+  if (inventory.held && gameState === 'inventory') {
+    heldItemEl.appendChild(createItemVisual(inventory.held));
+    heldItemEl.classList.remove('hidden');
+  } else {
+    heldItemEl.classList.add('hidden');
+  }
+}
+
+function handleSlotClick(getStack, setStack, isRightClick, allowedArmorSlot = null) {
+  const current = getStack();
+  const held = inventory.held;
+
+  // Armor slot restriction
+  if (allowedArmorSlot && held) {
+    if (BLOCK_DATA[held.id]?.armorSlot !== allowedArmorSlot) return;
+  }
+
+  if (!isRightClick) {
+    if (!held && current) {
+      inventory.held = current;
+      setStack(null);
+    } else if (held && !current) {
+      setStack(held);
+      inventory.held = null;
+    } else if (held && current) {
+      const maxStack = BLOCK_DATA[held.id]?.armorSlot ? 1 : MAX_STACK;
+      if (held.id === current.id && current.count < maxStack) {
+        const move = Math.min(held.count, maxStack - current.count);
+        current.count += move;
+        held.count -= move;
+        if (held.count <= 0) inventory.held = null;
+      } else {
+        setStack(held);
+        inventory.held = current;
+      }
+    }
+  } else {
+    // Right-click: pick up half if not holding, or place 1 if holding
+    if (!held && current) {
+      const take = Math.ceil(current.count / 2);
+      inventory.held = { id: current.id, count: take };
+      current.count -= take;
+      if (current.count <= 0) setStack(null);
+    } else if (held) {
+      const maxStack = BLOCK_DATA[held.id]?.armorSlot ? 1 : MAX_STACK;
+      if (!current) {
+        setStack({ id: held.id, count: 1 });
+        held.count -= 1;
+        if (held.count <= 0) inventory.held = null;
+      } else if (current.id === held.id && current.count < maxStack) {
+        current.count += 1;
+        held.count -= 1;
+        if (held.count <= 0) inventory.held = null;
+      }
+    }
+  }
+
+  saveInventory();
+  buildHotbar();
+  buildInventoryUI();
+}
+
+function makeInteractiveSlot(stack, placeholder, onInteract, hoverLabel) {
+  const slot = document.createElement('div');
+  slot.className = 'inv-slot';
+  if (stack) {
+    slot.appendChild(createItemVisual(stack));
+  } else if (placeholder) {
+    const ph = document.createElement('span');
+    ph.className = 'inv-slot-placeholder';
+    ph.textContent = placeholder;
+    slot.appendChild(ph);
+  }
+
+  slot.addEventListener('mouseenter', () => {
+    invHoverName.textContent = stack ? BLOCK_DATA[stack.id].name : hoverLabel;
   });
+
+  slot.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onInteract(e.button === 2);
+  });
+
+  return slot;
 }
 
 function buildInventoryUI() {
-  invGridEl.innerHTML = '';
-  INVENTORY_BLOCKS.forEach((blockId) => {
-    const slot = document.createElement('div');
-    slot.className = 'inv-slot';
-    slot.title = BLOCK_DATA[blockId].name;
-    slot.appendChild(createBlockIconCanvas(blockId));
+  // 1. Armor Slots
+  const armorPlaceholders = { helmet: '🪖', chestplate: '🛡️', leggings: '👖', boots: '🥾' };
+  invArmorSlotsEl.innerHTML = '';
+  for (const key of ARMOR_SLOTS) {
+    const slotEl = makeInteractiveSlot(
+      inventory.armor[key],
+      armorPlaceholders[key],
+      (isRight) =>
+        handleSlotClick(
+          () => inventory.armor[key],
+          (val) => {
+            inventory.armor[key] = val;
+          },
+          isRight,
+          key
+        ),
+      key.charAt(0).toUpperCase() + key.slice(1)
+    );
+    invArmorSlotsEl.appendChild(slotEl);
+  }
+  invDefenseEl.textContent = String(inventory.getTotalDefense());
 
-    slot.addEventListener('mouseenter', () => {
-      invHoverName.textContent = BLOCK_DATA[blockId].name;
-    });
+  // 2. 2x2 Crafting Grid
+  invCraftGridEl.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const slotEl = makeInteractiveSlot(
+      inventory.craftGrid[i],
+      null,
+      (isRight) =>
+        handleSlotClick(
+          () => inventory.craftGrid[i],
+          (val) => {
+            inventory.craftGrid[i] = val;
+          },
+          isRight
+        ),
+      'Craft Slot'
+    );
+    invCraftGridEl.appendChild(slotEl);
+  }
 
-    slot.addEventListener('click', () => {
-      hotbarBlocks[selectedSlot] = blockId;
-      localStorage.setItem(HOTBAR_SAVE_KEY, JSON.stringify(hotbarBlocks));
+  // 3. Crafting Output
+  const craftOut = inventory.getCraftingResult();
+  invCraftOutEl.innerHTML = '';
+  if (craftOut) {
+    invCraftOutEl.appendChild(createItemVisual(craftOut));
+  }
+  invCraftOutEl.onmouseenter = () => {
+    invHoverName.textContent = craftOut ? `Craft ${BLOCK_DATA[craftOut.id].name}` : 'Output';
+  };
+  invCraftOutEl.onmousedown = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (inventory.craftOnce()) {
+      saveInventory();
       buildHotbar();
-      buildInventoryHotbar();
-      invHoverName.textContent = `Equipped ${BLOCK_DATA[blockId].name} -> Slot ${selectedSlot + 1}`;
-    });
+      buildInventoryUI();
+    }
+  };
 
-    invGridEl.appendChild(slot);
-  });
+  // 4. Main Inventory (slots 9..35)
+  invGridEl.innerHTML = '';
+  for (let i = HOTBAR_SIZE; i < HOTBAR_SIZE + MAIN_INV_SIZE; i++) {
+    const slotEl = makeInteractiveSlot(
+      inventory.slots[i],
+      null,
+      (isRight) =>
+        handleSlotClick(
+          () => inventory.slots[i],
+          (val) => {
+            inventory.slots[i] = val;
+          },
+          isRight
+        ),
+      'Empty'
+    );
+    invGridEl.appendChild(slotEl);
+  }
 
-  buildInventoryHotbar();
-}
-
-function buildInventoryHotbar() {
+  // 5. Hotbar inside Inventory (slots 0..8)
   invHotbarEl.innerHTML = '';
-  hotbarBlocks.forEach((blockId, idx) => {
-    const slot = document.createElement('div');
-    slot.className = 'inv-slot' + (idx === selectedSlot ? ' active-slot' : '');
-    slot.title = `Slot ${idx + 1}: ${BLOCK_DATA[blockId].name}`;
-    slot.appendChild(createBlockIconCanvas(blockId));
+  for (let i = 0; i < HOTBAR_SIZE; i++) {
+    const slotEl = makeInteractiveSlot(
+      inventory.slots[i],
+      null,
+      (isRight) =>
+        handleSlotClick(
+          () => inventory.slots[i],
+          (val) => {
+            inventory.slots[i] = val;
+          },
+          isRight
+        ),
+      `Hotbar ${i + 1}`
+    );
+    if (i === selectedSlot) slotEl.classList.add('active-slot');
+    invHotbarEl.appendChild(slotEl);
+  }
 
-    slot.addEventListener('mouseenter', () => {
-      invHoverName.textContent = `Slot ${idx + 1}: ${BLOCK_DATA[blockId].name}`;
-    });
-
-    slot.addEventListener('click', () => {
-      selectSlot(idx, false);
-      buildInventoryHotbar();
-    });
-
-    invHotbarEl.appendChild(slot);
-  });
+  renderHeldItem();
 }
 
 function selectSlot(index, showToast = true) {
-  selectedSlot = ((index % hotbarBlocks.length) + hotbarBlocks.length) % hotbarBlocks.length;
+  selectedSlot = ((index % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
   const slots = hotbarEl.querySelectorAll('.hotbar-slot');
   slots.forEach((el, idx) => {
     el.classList.toggle('active', idx === selectedSlot);
   });
 
   if (showToast) {
-    const blockId = hotbarBlocks[selectedSlot];
-    blockToast.textContent = BLOCK_DATA[blockId].name;
+    const stack = inventory.slots[selectedSlot];
+    blockToast.textContent = stack ? BLOCK_DATA[stack.id].name : 'Empty Hand';
     blockToast.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => blockToast.classList.add('hidden'), 1400);
@@ -406,6 +587,20 @@ function updateHudVisibility() {
 
 function renderStatusBars() {
   if (player.gameMode === 'spectator') return;
+
+  // Armor bar (only shown when wearing armor)
+  const def = inventory.getTotalDefense();
+  if (def > 0) {
+    armorBarEl.classList.remove('hidden');
+    armorBarEl.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const icon = document.createElement('span');
+      icon.className = 'armor-icon' + (i < def ? ' full' : '');
+      armorBarEl.appendChild(icon);
+    }
+  } else {
+    armorBarEl.classList.add('hidden');
+  }
 
   // 10 hearts = 20 HP
   healthBarEl.innerHTML = '';
@@ -450,8 +645,13 @@ function setGameState(nextState) {
     stateBadge.classList.add('hidden');
   }
   if (nextState === 'inventory') {
-    buildInventoryHotbar();
-    invHoverName.textContent = 'Select a block';
+    buildInventoryUI();
+    invHoverName.textContent = 'Empty';
+  } else {
+    inventory.returnCraftGridToInventory();
+    saveInventory();
+    buildHotbar();
+    renderHeldItem();
   }
   if (nextState === 'worlds') {
     renderWorldsList();
@@ -664,8 +864,8 @@ function handleChatSubmit(raw) {
         updateHudVisibility();
       },
       giveBlock: (blockId) => {
-        hotbarBlocks[selectedSlot] = blockId;
-        localStorage.setItem(HOTBAR_SAVE_KEY, JSON.stringify(hotbarBlocks));
+        inventory.addItem(blockId, 16);
+        saveInventory();
         buildHotbar();
       },
       clearChat: () => {
@@ -706,6 +906,11 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 document.addEventListener('mousemove', (e) => {
+  if (gameState === 'inventory') {
+    heldItemEl.style.left = `${e.clientX}px`;
+    heldItemEl.style.top = `${e.clientY}px`;
+    return;
+  }
   if (gameState !== 'playing') return;
   player.onMouseMove(e.movementX, e.movementY);
 });
@@ -816,16 +1021,23 @@ window.addEventListener('mousedown', (e) => {
   if (e.button === 0) {
     isMining = true;
   } else if (e.button === 2 && currentTarget) {
+    const stack = inventory.slots[selectedSlot];
+    if (!stack || !isPlaceableBlock(stack.id)) return;
+
     const [nx, ny, nz] = currentTarget.normal;
     const tx = currentTarget.x + nx;
     const ty = currentTarget.y + ny;
     const tz = currentTarget.z + nz;
 
     if (ty >= 0 && ty < CHUNK_HEIGHT && !player.intersectsBlock(tx, ty, tz)) {
-      const placeId = hotbarBlocks[selectedSlot];
-      world.setBlock(tx, ty, tz, placeId);
-      mp.sendBlockEdit(tx, ty, tz, placeId);
-      saveWorld();
+      const placeId = stack.id;
+      if (inventory.consumeSlot(selectedSlot, 1)) {
+        world.setBlock(tx, ty, tz, placeId);
+        mp.sendBlockEdit(tx, ty, tz, placeId);
+        saveWorld();
+        saveInventory();
+        buildHotbar();
+      }
     }
   }
 });
@@ -941,9 +1153,13 @@ function animate(now) {
         miningProgress += Math.min(dt, 0.05) / hardness;
 
         if (miningProgress >= 1) {
+          const dropId = getBlockDrop(currentTarget.blockId);
           world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
           mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+          inventory.addItem(dropId, 1);
           saveWorld();
+          saveInventory();
+          buildHotbar();
           resetMining();
         } else {
           miningBarEl.classList.remove('hidden');
