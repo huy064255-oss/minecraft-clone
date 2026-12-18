@@ -1,11 +1,36 @@
-// GitHub profile login via GitHub REST API (compatible with static GitHub Pages)
+import { GITHUB_OAUTH_CONFIG } from './config.js';
 
 const GH_SESSION_KEY = 'voxelcraft_github_session_v1';
+const GH_OAUTH_CFG_KEY = 'voxelcraft_github_oauth_cfg_v1';
+const GH_OAUTH_STATE_KEY = 'voxelcraft_github_oauth_state';
 
 export class GitHubAuth {
   constructor() {
     this.user = null; // { login, name, avatarUrl, htmlUrl, authenticated }
     this.loadSession();
+  }
+
+  getOAuthConfig() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(GH_OAUTH_CFG_KEY) || '{}');
+    } catch {
+      saved = {};
+    }
+    return {
+      clientId: GITHUB_OAUTH_CONFIG.clientId || saved.clientId || '',
+      proxyUrl: GITHUB_OAUTH_CONFIG.proxyUrl || saved.proxyUrl || '',
+    };
+  }
+
+  saveOAuthConfig(clientId, proxyUrl) {
+    localStorage.setItem(
+      GH_OAUTH_CFG_KEY,
+      JSON.stringify({
+        clientId: (clientId || '').trim(),
+        proxyUrl: (proxyUrl || '').trim(),
+      })
+    );
   }
 
   loadSession() {
@@ -30,6 +55,62 @@ export class GitHubAuth {
     } else {
       localStorage.removeItem(GH_SESSION_KEY);
     }
+  }
+
+  startOAuthLogin() {
+    const { clientId, proxyUrl } = this.getOAuthConfig();
+    if (!clientId || !proxyUrl) {
+      throw new Error('Set your GitHub OAuth Client ID and Cloudflare Worker URL first.');
+    }
+
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem(GH_OAUTH_STATE_KEY, state);
+
+    const redirectUri = window.location.origin + window.location.pathname;
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: 'read:user',
+      state,
+    });
+
+    window.location.href = `https://github.com/login/oauth/authorize?${params.toString()}`;
+  }
+
+  async handleOAuthCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code) return null;
+
+    const expectedState = sessionStorage.getItem(GH_OAUTH_STATE_KEY);
+    sessionStorage.removeItem(GH_OAUTH_STATE_KEY);
+
+    // Clean ?code=...&state=... from URL bar
+    const cleanUrl = window.location.origin + window.location.pathname;
+    window.history.replaceState({}, document.title, cleanUrl);
+
+    if (!expectedState || state !== expectedState) {
+      throw new Error('OAuth state mismatch. Please try signing in again.');
+    }
+
+    const { proxyUrl } = this.getOAuthConfig();
+    if (!proxyUrl) {
+      throw new Error('Missing Cloudflare Worker OAuth proxy URL.');
+    }
+
+    const res = await fetch(proxyUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, redirect_uri: cleanUrl }),
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error || `OAuth token exchange failed (${res.status}).`);
+    }
+
+    return this.loginWithToken(data.access_token);
   }
 
   async loginWithToken(token) {

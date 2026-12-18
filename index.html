@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VoxelCraft — Three.js Minecraft Clone</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -168,13 +168,21 @@
     <div class="panel-card">
       <h2>Sign in with GitHub</h2>
       <p class="mp-desc" style="margin-bottom: 14px;">
-        Authenticate your GitHub account using a Personal Access Token (verified directly with <code>api.github.com/user</code>). No special scopes are required.
+        Real GitHub OAuth via your Cloudflare Worker (no Personal Access Token needed).
       </p>
-      <div class="mp-box">
-        <h3>GitHub Personal Access Token</h3>
-        <input id="input-gh-token" type="password" placeholder="ghp_... or github_pat_..." />
-        <button id="btn-gh-token-login" class="mc-btn mc-btn-primary">Verify &amp; Sign In</button>
+      <div class="mp-box" style="margin-bottom: 12px;">
+        <h3>GitHub OAuth (via Cloudflare Worker)</h3>
+        <input id="input-gh-client-id" type="text" placeholder="GitHub OAuth Client ID (e.g. Ov23li...)" />
+        <input id="input-gh-proxy-url" type="url" placeholder="Worker URL (e.g. https://oauth.yourdomain.com/oauth/token)" />
+        <button id="btn-gh-oauth-login" class="mc-btn mc-btn-primary">Continue with GitHub</button>
       </div>
+      <details style="text-align: left; font-size: 12px;">
+        <summary style="cursor: pointer; color: #a1a1aa; margin-bottom: 8px;">Advanced: Sign in with Personal Access Token</summary>
+        <div class="mp-box">
+          <input id="input-gh-token" type="password" placeholder="ghp_... or github_pat_..." />
+          <button id="btn-gh-token-login" class="mc-btn">Verify Token</button>
+        </div>
+      </details>
       <p id="gh-status" class="mp-status"></p>
       <div class="panel-footer">
         <button id="btn-gh-back" class="mc-btn">Back</button>
@@ -233,6 +241,6 @@
     <div id="held-item" class="held-item hidden"></div>
   </div>
 
-  <script type="module" src="./src/main.js?v=8"></script>
+  <script type="module" src="./src/main.js?v=9"></script>
 </body>
 </html>

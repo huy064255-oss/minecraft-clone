@@ -88,6 +88,9 @@ const ghAvatarEl = document.getElementById('gh-avatar');
 const ghUsernameEl = document.getElementById('gh-username');
 const btnGhLogout = document.getElementById('btn-gh-logout');
 const btnMenuGh = document.getElementById('btn-menu-gh');
+const inputGhClientId = document.getElementById('input-gh-client-id');
+const inputGhProxyUrl = document.getElementById('input-gh-proxy-url');
+const btnGhOauthLogin = document.getElementById('btn-gh-oauth-login');
 const inputGhToken = document.getElementById('input-gh-token');
 const btnGhTokenLogin = document.getElementById('btn-gh-token-login');
 const ghStatusEl = document.getElementById('gh-status');
@@ -190,6 +193,21 @@ function updateGitHubUI() {
 }
 
 updateGitHubUI();
+
+// Handle GitHub OAuth redirect callback (?code=...&state=...)
+ghAuth
+  .handleOAuthCallback()
+  .then((user) => {
+    if (user) {
+      updateGitHubUI();
+      saveStatus.textContent = `Signed in with GitHub as @${user.login}`;
+    }
+  })
+  .catch((err) => {
+    ghStatusEl.textContent = err.message;
+    ghStatusEl.style.color = '#fca5a5';
+    setGameState('gh');
+  });
 
 // Player
 const player = new Player(camera, world);
@@ -805,13 +823,41 @@ btnMpBack.addEventListener('click', () => setGameState(mpReturnState));
 
 // GitHub Auth Listeners
 btnMenuGh.addEventListener('click', () => {
+  const cfg = ghAuth.getOAuthConfig();
+  inputGhClientId.value = cfg.clientId;
+  inputGhProxyUrl.value = cfg.proxyUrl;
   ghStatusEl.textContent = '';
   setGameState('gh');
+});
+
+btnGhOauthLogin.addEventListener('click', () => {
+  try {
+    ghAuth.saveOAuthConfig(inputGhClientId.value, inputGhProxyUrl.value);
+    ghAuth.startOAuthLogin();
+  } catch (err) {
+    ghStatusEl.textContent = err.message;
+    ghStatusEl.style.color = '#fca5a5';
+  }
 });
 
 btnGhLogout.addEventListener('click', () => {
   ghAuth.logout();
   updateGitHubUI();
+
+// Handle GitHub OAuth redirect callback (?code=...&state=...)
+ghAuth
+  .handleOAuthCallback()
+  .then((user) => {
+    if (user) {
+      updateGitHubUI();
+      saveStatus.textContent = `Signed in with GitHub as @${user.login}`;
+    }
+  })
+  .catch((err) => {
+    ghStatusEl.textContent = err.message;
+    ghStatusEl.style.color = '#fca5a5';
+    setGameState('gh');
+  });
 });
 
 btnGhTokenLogin.addEventListener('click', async () => {
@@ -821,6 +867,21 @@ btnGhTokenLogin.addEventListener('click', async () => {
     const user = await ghAuth.loginWithToken(inputGhToken.value);
     inputGhToken.value = '';
     updateGitHubUI();
+
+// Handle GitHub OAuth redirect callback (?code=...&state=...)
+ghAuth
+  .handleOAuthCallback()
+  .then((user) => {
+    if (user) {
+      updateGitHubUI();
+      saveStatus.textContent = `Signed in with GitHub as @${user.login}`;
+    }
+  })
+  .catch((err) => {
+    ghStatusEl.textContent = err.message;
+    ghStatusEl.style.color = '#fca5a5';
+    setGameState('gh');
+  });
     ghStatusEl.textContent = `Signed in as @${user.login}!`;
     setGameState('menu');
   } catch (err) {
