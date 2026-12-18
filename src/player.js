@@ -7,8 +7,12 @@ const PLAYER_HEIGHT = 1.8;
 const EYE_HEIGHT = 1.62;
 
 const WALK_SPEED = 4.8;
-const SPRINT_SPEED = 7.2;
+const SPRINT_SPEED = 7.6;
 const FLY_SPEED = 11.5;
+const FLY_FAST_SPEED = 18.0;
+const SWIM_SPEED = 3.4;
+const SWIM_SPRINT_SPEED = 5.6;
+
 const GRAVITY = 26.0;
 const JUMP_SPEED = 8.7;
 
@@ -24,9 +28,15 @@ export class Player {
 
     this.onGround = false;
     this.flying = false;
+    this.sprinting = false;
     this.inWater = false;
+    this.headInWater = false;
 
     this.keys = new Set();
+    this.lastSpaceTime = 0;
+    this.lastWTime = 0;
+    this.sprintToggled = false;
+
     this.camera.rotation.order = 'YXZ';
   }
 
@@ -35,6 +45,8 @@ export class Player {
     this.position.set(x + 0.5, surface + 2, z + 0.5);
     this.velocity.set(0, 0, 0);
     this.onGround = false;
+    this.flying = false;
+    this.sprinting = false;
     this.syncCamera();
   }
 
@@ -46,6 +58,49 @@ export class Player {
     );
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
+  }
+
+  onKeyDown(code) {
+    const now = performance.now();
+
+    // Double-tap Space to toggle flying
+    if (code === 'Space' && !this.keys.has('Space')) {
+      if (now - this.lastSpaceTime < 280) {
+        this.flying = !this.flying;
+        this.velocity.y = 0;
+        this.lastSpaceTime = 0;
+      } else {
+        this.lastSpaceTime = now;
+      }
+    }
+
+    // Double-tap W to sprint
+    if (code === 'KeyW' && !this.keys.has('KeyW')) {
+      if (now - this.lastWTime < 280) {
+        this.sprintToggled = true;
+      }
+      this.lastWTime = now;
+    }
+
+    if (code === 'KeyF' && !this.keys.has('KeyF')) {
+      this.flying = !this.flying;
+      this.velocity.y = 0;
+    }
+
+    this.keys.add(code);
+  }
+
+  onKeyUp(code) {
+    this.keys.delete(code);
+    if (code === 'KeyW') {
+      this.sprintToggled = false;
+    }
+  }
+
+  clearKeys() {
+    this.keys.clear();
+    this.sprintToggled = false;
+    this.sprinting = false;
   }
 
   onMouseMove(dx, dy, sensitivity = 0.0022) {
@@ -96,13 +151,14 @@ export class Player {
   update(dt) {
     const clampedDt = Math.min(dt, 0.05);
 
-    // Check water at feet/waist
-    const waistBlock = this.world.getBlock(
-      Math.floor(this.position.x),
-      Math.floor(this.position.y + 0.6),
-      Math.floor(this.position.z)
-    );
-    this.inWater = isFluid(waistBlock);
+    const bx = Math.floor(this.position.x);
+    const bz = Math.floor(this.position.z);
+    const feetBlock = this.world.getBlock(bx, Math.floor(this.position.y + 0.1), bz);
+    const waistBlock = this.world.getBlock(bx, Math.floor(this.position.y + 0.7), bz);
+    const eyeBlock = this.world.getBlock(bx, Math.floor(this.position.y + EYE_HEIGHT), bz);
+
+    this.inWater = isFluid(feetBlock) || isFluid(waistBlock);
+    this.headInWater = isFluid(eyeBlock);
 
     // Horizontal movement input
     let forward = 0;
@@ -123,30 +179,57 @@ export class Player {
     const moveX = -sin * forward + cos * strafe;
     const moveZ = -cos * forward - sin * strafe;
 
-    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const speed = this.flying
-      ? FLY_SPEED
-      : this.inWater
-      ? WALK_SPEED * 0.6
-      : sprint
-      ? SPRINT_SPEED
-      : WALK_SPEED;
+    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const ctrlHeld = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
 
-    this.velocity.x = moveX * speed;
-    this.velocity.z = moveZ * speed;
+    // Sprint when moving forward with Shift (on ground/water), Ctrl, or double-tap W
+    const wantsSprint =
+      forward > 0 &&
+      (ctrlHeld || this.sprintToggled || (!this.flying && !this.inWater && shiftHeld));
+    this.sprinting = wantsSprint;
 
     if (this.flying) {
-      let vy = 0;
-      if (this.keys.has('Space')) vy += FLY_SPEED * 0.85;
-      if (sprint) vy -= FLY_SPEED * 0.85;
-      this.velocity.y = vy;
+      const targetSpeed = this.sprinting ? FLY_FAST_SPEED : FLY_SPEED;
+      const targetVx = moveX * targetSpeed;
+      const targetVz = moveZ * targetSpeed;
+      const smooth = Math.min(1, clampedDt * 12);
+
+      this.velocity.x += (targetVx - this.velocity.x) * smooth;
+      this.velocity.z += (targetVz - this.velocity.z) * smooth;
+
+      let targetVy = 0;
+      if (this.keys.has('Space')) targetVy += FLY_SPEED * 0.9;
+      if (shiftHeld) targetVy -= FLY_SPEED * 0.9;
+      this.velocity.y += (targetVy - this.velocity.y) * smooth;
     } else if (this.inWater) {
-      this.velocity.y -= GRAVITY * 0.28 * clampedDt;
+      const targetSpeed = this.sprinting ? SWIM_SPRINT_SPEED : SWIM_SPEED;
+      const smooth = Math.min(1, clampedDt * 8);
+      this.velocity.x += (moveX * targetSpeed - this.velocity.x) * smooth;
+      this.velocity.z += (moveZ * targetSpeed - this.velocity.z) * smooth;
+
+      // Buoyancy + vertical swimming
       if (this.keys.has('Space')) {
-        this.velocity.y = 4.2;
+        // Swim upward, or hop out onto shore if at surface
+        const aboveWaist = this.world.getBlock(bx, Math.floor(this.position.y + 1.2), bz);
+        if (!isFluid(aboveWaist) && this.collidesAt(this.position.x + moveX * 0.2, this.position.y, this.position.z + moveZ * 0.2)) {
+          this.velocity.y = 6.5;
+        } else {
+          this.velocity.y += (4.8 - this.velocity.y) * Math.min(1, clampedDt * 10);
+        }
+      } else if (shiftHeld) {
+        // Dive downward
+        this.velocity.y += (-5.2 - this.velocity.y) * Math.min(1, clampedDt * 10);
+      } else {
+        // Gentle sink/drag
+        this.velocity.y -= GRAVITY * 0.18 * clampedDt;
+        this.velocity.y *= Math.max(0, 1 - clampedDt * 3.5);
       }
-      this.velocity.y = Math.max(-4.0, Math.min(4.8, this.velocity.y));
+      this.velocity.y = Math.max(-6.0, Math.min(7.0, this.velocity.y));
     } else {
+      const speed = this.sprinting ? SPRINT_SPEED : WALK_SPEED;
+      this.velocity.x = moveX * speed;
+      this.velocity.z = moveZ * speed;
+
       this.velocity.y -= GRAVITY * clampedDt;
       if (this.keys.has('Space') && this.onGround) {
         this.velocity.y = JUMP_SPEED;
@@ -159,7 +242,7 @@ export class Player {
     this.moveAxis('z', this.velocity.z * clampedDt);
     this.moveAxis('y', this.velocity.y * clampedDt);
 
-    // Prevent falling below world
+    // Landing while flying disables fly mode if touching ground (optional, keep F/double-space explicit for creative convenience)
     if (this.position.y < -10) {
       this.spawnAt(this.position.x, this.position.z);
     }

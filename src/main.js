@@ -53,6 +53,7 @@ const debugPos = document.getElementById('debug-pos');
 const debugChunk = document.getElementById('debug-chunk');
 const debugTarget = document.getElementById('debug-target');
 const debugMode = document.getElementById('debug-mode');
+const stateBadge = document.getElementById('state-badge');
 
 // Random Splash
 splashTextEl.textContent =
@@ -228,7 +229,8 @@ function setGameState(nextState) {
   hotbarEl.classList.toggle('hidden', !showHud && nextState !== 'inventory');
 
   if (nextState !== 'playing') {
-    player.keys.clear();
+    player.clearKeys();
+    stateBadge.classList.add('hidden');
   }
   if (nextState === 'inventory') {
     buildInventoryHotbar();
@@ -325,12 +327,7 @@ window.addEventListener('keydown', (e) => {
 
   if (gameState !== 'playing') return;
 
-  player.keys.add(e.code);
-
-  if (e.code === 'KeyF') {
-    player.flying = !player.flying;
-    player.velocity.y = 0;
-  }
+  player.onKeyDown(e.code);
 
   if (e.code.startsWith('Digit')) {
     const num = parseInt(e.code.slice(5), 10);
@@ -341,7 +338,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  player.keys.delete(e.code);
+  player.onKeyUp(e.code);
 });
 
 window.addEventListener(
@@ -402,6 +399,38 @@ let currentFps = 60;
 
 setGameState('menu');
 
+const WATER_COLOR = 0x1b4d89;
+
+function updateEnvironmentAndFov(dt) {
+  const targetFov = gameState === 'playing' && player.sprinting ? 82 : 72;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
+    camera.updateProjectionMatrix();
+  }
+
+  const underwater = gameState === 'playing' && player.headInWater;
+  const targetColor = underwater ? WATER_COLOR : SKY_COLOR;
+  if (scene.background.getHex() !== targetColor) {
+    scene.background.setHex(targetColor);
+    scene.fog.color.setHex(targetColor);
+    scene.fog.near = underwater ? 2 : 40;
+    scene.fog.far = underwater ? 22 : 72;
+  }
+
+  if (gameState === 'playing') {
+    const badges = [];
+    if (player.flying) badges.push('FLYING');
+    if (player.inWater) badges.push('SWIMMING');
+    if (player.sprinting) badges.push('SPRINTING');
+    if (badges.length > 0) {
+      stateBadge.textContent = badges.join(' • ');
+      stateBadge.classList.remove('hidden');
+    } else {
+      stateBadge.classList.add('hidden');
+    }
+  }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
 
@@ -428,6 +457,8 @@ function animate(now) {
     player.update(dt);
     world.updateAround(player.position.x, player.position.z);
   }
+
+  updateEnvironmentAndFov(dt);
 
   // Raycast for targeted block
   if (gameState === 'playing') {
@@ -462,7 +493,18 @@ function animate(now) {
     debugTarget.textContent = currentTarget
       ? `Target: ${BLOCK_DATA[currentTarget.blockId].name} (${currentTarget.x}, ${currentTarget.y}, ${currentTarget.z})`
       : 'Target: None';
-    debugMode.textContent = `Mode: ${player.flying ? 'Flying' : player.inWater ? 'Swimming' : 'Walking'}`;
+    const modeLabel = player.flying
+      ? player.sprinting
+        ? 'Flying (Fast)'
+        : 'Flying'
+      : player.inWater
+      ? player.sprinting
+        ? 'Swimming (Fast)'
+        : 'Swimming'
+      : player.sprinting
+      ? 'Sprinting'
+      : 'Walking';
+    debugMode.textContent = `Mode: ${modeLabel}`;
   }
 
   renderer.render(scene, camera);
