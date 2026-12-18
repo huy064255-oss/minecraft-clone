@@ -549,10 +549,7 @@ function buildInventoryUI() {
     }
   };
 
-  if (isCreative) {
-    // Skip survival grid/crafting when in Creative
-  } else {
-    // 4. Main Inventory (slots 9..35)
+  // 4. Main Inventory (slots 9..35)
     invGridEl.innerHTML = '';
     for (let i = HOTBAR_SIZE; i < HOTBAR_SIZE + MAIN_INV_SIZE; i++) {
       const slotEl = makeInteractiveSlot(
