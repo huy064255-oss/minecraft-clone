@@ -118,39 +118,114 @@ body {
   text-shadow: 1px 1px 0 #000;
 }
 
-/* Overlay Menu */
-#overlay {
+/* Screen Overlays */
+.screen-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(10, 14, 22, 0.65);
-  backdrop-filter: blur(4px);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   z-index: 20;
+  background: rgba(0, 0, 0, 0.45);
 }
 
-.menu-card {
-  width: min(460px, 92vw);
-  background: rgba(28, 30, 38, 0.94);
-  border: 3px solid #6b7280;
-  padding: 28px 26px;
+.panorama-vignette {
+  background: radial-gradient(
+    circle at center,
+    rgba(0, 0, 0, 0.15) 0%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+}
+
+/* Main Menu Title & Splash */
+.title-wrapper {
+  position: relative;
+  margin-bottom: 34px;
   text-align: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
 }
 
-.menu-card h1 {
-  font-size: 32px;
-  letter-spacing: 3px;
-  color: #7ee787;
-  text-shadow: 3px 3px 0 #1b3b1e;
-  margin-bottom: 4px;
+.mc-title {
+  font-size: clamp(42px, 7vw, 68px);
+  letter-spacing: 6px;
+  color: #d4d4d8;
+  text-shadow:
+    0 4px 0 #52525b,
+    0 8px 0 #27272a,
+    0 12px 24px rgba(0, 0, 0, 0.75);
 }
 
-.subtitle {
-  font-size: 13px;
-  color: #9ca3af;
-  margin-bottom: 20px;
+.splash-text {
+  position: absolute;
+  right: -18px;
+  bottom: -10px;
+  color: #fde047;
+  font-size: 16px;
+  font-weight: bold;
+  text-shadow: 2px 2px 0 #3f3f00;
+  transform: rotate(-16deg);
+  animation: splashPulse 1.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes splashPulse {
+  0%,
+  100% {
+    transform: rotate(-16deg) scale(1);
+  }
+  50% {
+    transform: rotate(-16deg) scale(1.08);
+  }
+}
+
+/* Minecraft-style Menu Buttons */
+.mc-menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(320px, 86vw);
+}
+
+.mc-btn {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: bold;
+  padding: 11px 20px;
+  cursor: pointer;
+  color: #f4f4f5;
+  background: #6f6f75;
+  border: 2px solid #000;
+  box-shadow:
+    inset 0 2px 0 #a1a1aa,
+    inset 0 -3px 0 #3f3f46;
+  text-shadow: 2px 2px 0 #27272a;
+  transition: filter 0.1s ease, transform 0.06s ease;
+}
+
+.mc-btn:hover {
+  filter: brightness(1.12);
+  border-color: #fff;
+}
+
+.mc-btn:active {
+  transform: translateY(1px);
+}
+
+.mc-btn-primary {
+  background: #3c8527;
+  box-shadow:
+    inset 0 2px 0 #64c947,
+    inset 0 -3px 0 #235316;
+  text-shadow: 2px 2px 0 #16360d;
+}
+
+/* Controls Panel */
+.controls-panel {
+  margin-top: 16px;
+  width: min(440px, 90vw);
+  background: rgba(18, 20, 26, 0.88);
+  border: 2px solid #71717a;
+  padding: 14px;
 }
 
 .controls-grid {
@@ -159,58 +234,133 @@ body {
   gap: 8px 14px;
   text-align: left;
   font-size: 12px;
-  background: rgba(0, 0, 0, 0.3);
-  padding: 14px;
-  border: 1px solid #374151;
-  margin-bottom: 22px;
 }
 
 .controls-grid span {
   display: inline-block;
-  min-width: 78px;
+  min-width: 82px;
   color: #fde047;
   font-weight: bold;
 }
 
-.menu-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-}
-
-button {
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: bold;
-  padding: 10px 24px;
-  cursor: pointer;
-  border: 2px solid #000;
-  color: #fff;
-  text-shadow: 1px 1px 0 #000;
-  transition: transform 0.08s ease, filter 0.1s ease;
-}
-
-button:hover {
-  filter: brightness(1.1);
-}
-
-button:active {
-  transform: translateY(1px);
-}
-
-.btn-primary {
-  background: #3c8527;
-  box-shadow: inset 0 3px 0 #5dbb42, inset 0 -3px 0 #265918;
-}
-
-.btn-secondary {
-  background: #52525b;
-  box-shadow: inset 0 3px 0 #71717a, inset 0 -3px 0 #3f3f46;
-}
-
 .save-status {
   margin-top: 14px;
-  font-size: 11px;
-  color: #9ca3af;
-  min-height: 15px;
+  font-size: 12px;
+  color: #e4e4e7;
+  text-shadow: 1px 1px 0 #000;
+  min-height: 16px;
+}
+
+.menu-footer {
+  position: fixed;
+  bottom: 12px;
+  left: 16px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  text-shadow: 1px 1px 0 #000;
+}
+
+/* Pause Menu Card */
+.menu-card {
+  background: rgba(24, 24, 30, 0.9);
+  border: 3px solid #71717a;
+  padding: 26px 28px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+}
+
+.menu-card h2 {
+  font-size: 24px;
+  margin-bottom: 18px;
+  text-shadow: 2px 2px 0 #000;
+}
+
+/* Inventory Window */
+.inv-window {
+  width: min(490px, 94vw);
+  background: #c6c6c6;
+  color: #27272a;
+  border: 3px solid #000;
+  box-shadow:
+    inset 3px 3px 0 #ffffff,
+    inset -3px -3px 0 #555555,
+    0 20px 50px rgba(0, 0, 0, 0.75);
+  padding: 16px;
+}
+
+.inv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: bold;
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+
+.inv-hover-name {
+  font-size: 13px;
+  color: #1d4ed8;
+  background: rgba(255, 255, 255, 0.65);
+  padding: 2px 8px;
+  border: 1px solid #888;
+}
+
+.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  background: #8b8b8b;
+  padding: 8px;
+  border: 2px solid #373737;
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
+}
+
+.inv-slot {
+  aspect-ratio: 1;
+  background: #8b8b8b;
+  border: 2px solid #373737;
+  box-shadow: inset 2px 2px 0 #555555, inset -2px -2px 0 #d4d4d4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.inv-slot:hover {
+  background: #a3a3a3;
+  border-color: #ffffff;
+}
+
+.inv-slot.active-slot {
+  border-color: #fde047;
+  background: #a1a1aa;
+  box-shadow: 0 0 0 2px #000;
+}
+
+.inv-slot canvas {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.inv-divider {
+  margin: 12px 0 8px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #3f3f46;
+}
+
+.inv-hotbar {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  background: #8b8b8b;
+  padding: 6px;
+  border: 2px solid #373737;
+}
+
+.inv-footer {
+  margin-top: 14px;
+  display: flex;
+  justify-content: flex-end;
 }

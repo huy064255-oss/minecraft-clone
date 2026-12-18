@@ -1,27 +1,62 @@
 import * as THREE from 'three';
-import { BLOCK, BLOCK_DATA, HOTBAR_BLOCKS, getBlockTile } from './blocks.js';
+import {
+  BLOCK,
+  BLOCK_DATA,
+  DEFAULT_HOTBAR_BLOCKS,
+  INVENTORY_BLOCKS,
+  getBlockTile,
+} from './blocks.js';
 import { Player } from './player.js';
 import { raycastVoxel } from './raycast.js';
 import { createTextureAtlas, drawTileIcon } from './textures.js';
 import { CHUNK_HEIGHT, World } from './world.js';
 
 const SAVE_KEY = 'voxelcraft_save_v1';
+const HOTBAR_SAVE_KEY = 'voxelcraft_hotbar_v1';
+
+const SPLASH_LINES = [
+  'Three.js Edition!',
+  '100% Procedural Textures!',
+  'Press E for Inventory!',
+  'Chunked Voxel Engine!',
+  'Now with 3D Panorama!',
+  'Dig, Build, Explore!',
+];
 
 // DOM Elements
 const container = document.getElementById('game-container');
-const overlay = document.getElementById('overlay');
-const btnPlay = document.getElementById('btn-play');
-const btnReset = document.getElementById('btn-reset');
+const mainMenu = document.getElementById('main-menu');
+const pauseMenu = document.getElementById('pause-menu');
+const inventoryMenu = document.getElementById('inventory-menu');
+const controlsPanel = document.getElementById('controls-panel');
+const splashTextEl = document.getElementById('splash-text');
 const saveStatus = document.getElementById('save-status');
+
+const btnMenuPlay = document.getElementById('btn-menu-play');
+const btnMenuNew = document.getElementById('btn-menu-new');
+const btnMenuControls = document.getElementById('btn-menu-controls');
+const btnResume = document.getElementById('btn-resume');
+const btnPauseNew = document.getElementById('btn-pause-new');
+const btnQuitTitle = document.getElementById('btn-quit-title');
+const btnInvClose = document.getElementById('btn-inv-close');
+
 const crosshair = document.getElementById('crosshair');
 const hotbarEl = document.getElementById('hotbar');
+const invGridEl = document.getElementById('inv-grid');
+const invHotbarEl = document.getElementById('inv-hotbar');
+const invHoverName = document.getElementById('inv-hover-name');
 const blockToast = document.getElementById('block-toast');
+
 const debugHud = document.getElementById('debug-hud');
 const debugFps = document.getElementById('debug-fps');
 const debugPos = document.getElementById('debug-pos');
 const debugChunk = document.getElementById('debug-chunk');
 const debugTarget = document.getElementById('debug-target');
 const debugMode = document.getElementById('debug-mode');
+
+// Random Splash
+splashTextEl.textContent =
+  SPLASH_LINES[Math.floor(Math.random() * SPLASH_LINES.length)];
 
 // Scene, Camera, Renderer
 const scene = new THREE.Scene();
@@ -35,6 +70,7 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   120
 );
+camera.rotation.order = 'YXZ';
 
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -55,7 +91,7 @@ const world = new World(scene, atlasTexture);
 
 const savedRaw = localStorage.getItem(SAVE_KEY);
 if (savedRaw && world.loadEdits(savedRaw)) {
-  saveStatus.textContent = `Loaded saved world (Seed: ${world.seed})`;
+  saveStatus.textContent = `Saved world ready (Seed: ${world.seed})`;
 } else {
   saveStatus.textContent = `New world ready (Seed: ${world.seed})`;
 }
@@ -72,13 +108,32 @@ const highlightMesh = new THREE.LineSegments(highlightGeo, highlightMat);
 highlightMesh.visible = false;
 scene.add(highlightMesh);
 
-// Hotbar Setup
+// Hotbar & Inventory State
+let hotbarBlocks = [...DEFAULT_HOTBAR_BLOCKS];
+try {
+  const savedHotbar = JSON.parse(localStorage.getItem(HOTBAR_SAVE_KEY) || 'null');
+  if (Array.isArray(savedHotbar) && savedHotbar.length === 9) {
+    hotbarBlocks = savedHotbar;
+  }
+} catch {
+  // Use defaults
+}
+
 let selectedSlot = 0;
 let toastTimer = null;
 
+function createBlockIconCanvas(blockId) {
+  const iconCanvas = document.createElement('canvas');
+  iconCanvas.width = 16;
+  iconCanvas.height = 16;
+  const tile = getBlockTile(blockId, 'side');
+  drawTileIcon(atlasCanvas, iconCanvas, tile);
+  return iconCanvas;
+}
+
 function buildHotbar() {
   hotbarEl.innerHTML = '';
-  HOTBAR_BLOCKS.forEach((blockId, idx) => {
+  hotbarBlocks.forEach((blockId, idx) => {
     const slot = document.createElement('div');
     slot.className = 'hotbar-slot' + (idx === selectedSlot ? ' active' : '');
 
@@ -87,51 +142,107 @@ function buildHotbar() {
     keyLabel.textContent = String(idx + 1);
     slot.appendChild(keyLabel);
 
-    const iconCanvas = document.createElement('canvas');
-    iconCanvas.width = 16;
-    iconCanvas.height = 16;
-    const tile = getBlockTile(blockId, 'side');
-    drawTileIcon(atlasCanvas, iconCanvas, tile);
-    slot.appendChild(iconCanvas);
-
+    slot.appendChild(createBlockIconCanvas(blockId));
     hotbarEl.appendChild(slot);
   });
 }
 
-function selectSlot(index) {
-  selectedSlot = ((index % HOTBAR_BLOCKS.length) + HOTBAR_BLOCKS.length) % HOTBAR_BLOCKS.length;
+function buildInventoryUI() {
+  invGridEl.innerHTML = '';
+  INVENTORY_BLOCKS.forEach((blockId) => {
+    const slot = document.createElement('div');
+    slot.className = 'inv-slot';
+    slot.title = BLOCK_DATA[blockId].name;
+    slot.appendChild(createBlockIconCanvas(blockId));
+
+    slot.addEventListener('mouseenter', () => {
+      invHoverName.textContent = BLOCK_DATA[blockId].name;
+    });
+
+    slot.addEventListener('click', () => {
+      hotbarBlocks[selectedSlot] = blockId;
+      localStorage.setItem(HOTBAR_SAVE_KEY, JSON.stringify(hotbarBlocks));
+      buildHotbar();
+      buildInventoryHotbar();
+      invHoverName.textContent = `Equipped ${BLOCK_DATA[blockId].name} -> Slot ${selectedSlot + 1}`;
+    });
+
+    invGridEl.appendChild(slot);
+  });
+
+  buildInventoryHotbar();
+}
+
+function buildInventoryHotbar() {
+  invHotbarEl.innerHTML = '';
+  hotbarBlocks.forEach((blockId, idx) => {
+    const slot = document.createElement('div');
+    slot.className = 'inv-slot' + (idx === selectedSlot ? ' active-slot' : '');
+    slot.title = `Slot ${idx + 1}: ${BLOCK_DATA[blockId].name}`;
+    slot.appendChild(createBlockIconCanvas(blockId));
+
+    slot.addEventListener('mouseenter', () => {
+      invHoverName.textContent = `Slot ${idx + 1}: ${BLOCK_DATA[blockId].name}`;
+    });
+
+    slot.addEventListener('click', () => {
+      selectSlot(idx, false);
+      buildInventoryHotbar();
+    });
+
+    invHotbarEl.appendChild(slot);
+  });
+}
+
+function selectSlot(index, showToast = true) {
+  selectedSlot = ((index % hotbarBlocks.length) + hotbarBlocks.length) % hotbarBlocks.length;
   const slots = hotbarEl.querySelectorAll('.hotbar-slot');
   slots.forEach((el, idx) => {
     el.classList.toggle('active', idx === selectedSlot);
   });
 
-  const blockId = HOTBAR_BLOCKS[selectedSlot];
-  blockToast.textContent = BLOCK_DATA[blockId].name;
-  blockToast.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => blockToast.classList.add('hidden'), 1400);
-}
-
-buildHotbar();
-
-// Pointer Lock & Menu
-let isLocked = false;
-
-function setPlayingUI(playing) {
-  isLocked = playing;
-  overlay.classList.toggle('hidden', playing);
-  crosshair.classList.toggle('hidden', !playing);
-  hotbarEl.classList.toggle('hidden', !playing);
-  if (!playing) {
-    player.keys.clear();
+  if (showToast) {
+    const blockId = hotbarBlocks[selectedSlot];
+    blockToast.textContent = BLOCK_DATA[blockId].name;
+    blockToast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => blockToast.classList.add('hidden'), 1400);
   }
 }
 
-btnPlay.addEventListener('click', () => {
-  renderer.domElement.requestPointerLock();
-});
+buildHotbar();
+buildInventoryUI();
 
-btnReset.addEventListener('click', () => {
+// Game State Management: 'menu' | 'playing' | 'paused' | 'inventory'
+let gameState = 'menu';
+let panoramaYaw = 0;
+
+function setGameState(nextState) {
+  gameState = nextState;
+  mainMenu.classList.toggle('hidden', nextState !== 'menu');
+  pauseMenu.classList.toggle('hidden', nextState !== 'paused');
+  inventoryMenu.classList.toggle('hidden', nextState !== 'inventory');
+
+  const showHud = nextState === 'playing';
+  crosshair.classList.toggle('hidden', !showHud);
+  hotbarEl.classList.toggle('hidden', !showHud && nextState !== 'inventory');
+
+  if (nextState !== 'playing') {
+    player.keys.clear();
+  }
+  if (nextState === 'inventory') {
+    buildInventoryHotbar();
+    invHoverName.textContent = 'Select a block';
+  }
+}
+
+function startOrResumeGame() {
+  setGameState('playing');
+  player.syncCamera();
+  renderer.domElement.requestPointerLock();
+}
+
+function regenerateWorld() {
   localStorage.removeItem(SAVE_KEY);
   world.clearAll();
   const newSeed = Math.floor(Math.random() * 900000) + 100000;
@@ -140,15 +251,46 @@ btnReset.addEventListener('click', () => {
   world.buildInitialChunks(8, 8);
   player.spawnAt(8, 8);
   saveStatus.textContent = `Generated new world (Seed: ${newSeed})`;
+}
+
+// Menu Event Listeners
+btnMenuPlay.addEventListener('click', startOrResumeGame);
+
+btnMenuNew.addEventListener('click', () => {
+  regenerateWorld();
 });
 
+btnMenuControls.addEventListener('click', () => {
+  controlsPanel.classList.toggle('hidden');
+});
+
+btnResume.addEventListener('click', startOrResumeGame);
+
+btnPauseNew.addEventListener('click', () => {
+  regenerateWorld();
+  startOrResumeGame();
+});
+
+btnQuitTitle.addEventListener('click', () => {
+  saveWorld();
+  setGameState('menu');
+});
+
+btnInvClose.addEventListener('click', startOrResumeGame);
+
+// Pointer Lock Handling
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
-  setPlayingUI(locked);
+  if (locked) {
+    setGameState('playing');
+  } else if (gameState === 'playing') {
+    // Esc or browser unlocked pointer while playing -> Pause menu
+    setGameState('paused');
+  }
 });
 
 document.addEventListener('mousemove', (e) => {
-  if (!isLocked) return;
+  if (gameState !== 'playing') return;
   player.onMouseMove(e.movementX, e.movementY);
 });
 
@@ -160,7 +302,28 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (!isLocked) return;
+  if (e.code === 'KeyE') {
+    if (gameState === 'playing') {
+      e.preventDefault();
+      setGameState('inventory');
+      if (document.pointerLockElement === renderer.domElement) {
+        document.exitPointerLock();
+      }
+      return;
+    } else if (gameState === 'inventory') {
+      e.preventDefault();
+      startOrResumeGame();
+      return;
+    }
+  }
+
+  if (e.code === 'Escape' && gameState === 'inventory') {
+    e.preventDefault();
+    setGameState('paused');
+    return;
+  }
+
+  if (gameState !== 'playing') return;
 
   player.keys.add(e.code);
 
@@ -184,7 +347,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener(
   'wheel',
   (e) => {
-    if (!isLocked) return;
+    if (gameState !== 'playing') return;
     if (e.deltaY > 0) selectSlot(selectedSlot + 1);
     else if (e.deltaY < 0) selectSlot(selectedSlot - 1);
   },
@@ -202,24 +365,22 @@ function saveWorld() {
 }
 
 window.addEventListener('mousedown', (e) => {
-  if (!isLocked || !currentTarget) return;
+  if (gameState !== 'playing' || !currentTarget) return;
 
   if (e.button === 0) {
-    // Break block
     const { x, y, z, blockId } = currentTarget;
     if (!BLOCK_DATA[blockId]?.unbreakable) {
       world.setBlock(x, y, z, BLOCK.AIR);
       saveWorld();
     }
   } else if (e.button === 2) {
-    // Place block
     const [nx, ny, nz] = currentTarget.normal;
     const tx = currentTarget.x + nx;
     const ty = currentTarget.y + ny;
     const tz = currentTarget.z + nz;
 
     if (ty >= 0 && ty < CHUNK_HEIGHT && !player.intersectsBlock(tx, ty, tz)) {
-      const placeId = HOTBAR_BLOCKS[selectedSlot];
+      const placeId = hotbarBlocks[selectedSlot];
       world.setBlock(tx, ty, tz, placeId);
       saveWorld();
     }
@@ -239,6 +400,8 @@ let fpsFrames = 0;
 let fpsTimer = 0;
 let currentFps = 60;
 
+setGameState('menu');
+
 function animate(now) {
   requestAnimationFrame(animate);
 
@@ -253,24 +416,36 @@ function animate(now) {
     fpsTimer = 0;
   }
 
-  if (isLocked) {
+  if (gameState === 'menu') {
+    // 3D Panorama camera slowly orbiting over the voxel world
+    panoramaYaw += dt * 0.1;
+    const surface = world.getSurfaceHeight(8, 8);
+    camera.position.set(8.5, Math.max(38, surface + 14) + Math.sin(panoramaYaw * 1.5) * 1.2, 8.5);
+    camera.rotation.y = panoramaYaw;
+    camera.rotation.x = -0.26;
+    world.updateAround(8.5, 8.5);
+  } else if (gameState === 'playing') {
     player.update(dt);
+    world.updateAround(player.position.x, player.position.z);
   }
 
-  world.updateAround(player.position.x, player.position.z);
-
   // Raycast for targeted block
-  camera.getWorldDirection(rayDir);
-  currentTarget = raycastVoxel(world, camera.position, rayDir, 6);
-  if (currentTarget && isLocked) {
-    highlightMesh.visible = true;
-    highlightMesh.position.set(
-      currentTarget.x + 0.5,
-      currentTarget.y + 0.5,
-      currentTarget.z + 0.5
-    );
+  if (gameState === 'playing') {
+    camera.getWorldDirection(rayDir);
+    currentTarget = raycastVoxel(world, camera.position, rayDir, 6);
+    if (currentTarget) {
+      highlightMesh.visible = true;
+      highlightMesh.position.set(
+        currentTarget.x + 0.5,
+        currentTarget.y + 0.5,
+        currentTarget.z + 0.5
+      );
+    } else {
+      highlightMesh.visible = false;
+    }
   } else {
     highlightMesh.visible = false;
+    currentTarget = null;
   }
 
   // Update Debug HUD if visible

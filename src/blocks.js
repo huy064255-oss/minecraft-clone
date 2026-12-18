@@ -123,7 +123,7 @@ export const BLOCK_DATA = {
   },
 };
 
-export const HOTBAR_BLOCKS = [
+export const DEFAULT_HOTBAR_BLOCKS = [
   BLOCK.GRASS,
   BLOCK.DIRT,
   BLOCK.STONE,
@@ -133,6 +133,21 @@ export const HOTBAR_BLOCKS = [
   BLOCK.OAK_LEAVES,
   BLOCK.SAND,
   BLOCK.GLASS,
+];
+
+export const INVENTORY_BLOCKS = [
+  BLOCK.GRASS,
+  BLOCK.DIRT,
+  BLOCK.STONE,
+  BLOCK.COBBLESTONE,
+  BLOCK.WOOD_PLANK,
+  BLOCK.OAK_LOG,
+  BLOCK.OAK_LEAVES,
+  BLOCK.SAND,
+  BLOCK.GLASS,
+  BLOCK.BRICK,
+  BLOCK.COAL_ORE,
+  BLOCK.BEDROCK,
 ];
 
 export function isSolid(id) {

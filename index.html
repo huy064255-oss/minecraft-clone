@@ -25,7 +25,7 @@
     <div id="debug-pos">XYZ: 0 / 0 / 0</div>
     <div id="debug-chunk">Chunk: 0, 0</div>
     <div id="debug-target">Target: None</div>
-    <div id="debug-mode">Mode: Survival</div>
+    <div id="debug-mode">Mode: Walking</div>
   </div>
 
   <!-- Block Name Toast -->
@@ -34,11 +34,20 @@
   <!-- Hotbar -->
   <div id="hotbar" class="hidden"></div>
 
-  <!-- Pause / Start Overlay -->
-  <div id="overlay">
-    <div class="menu-card">
-      <h1>VOXELCRAFT</h1>
-      <p class="subtitle">Three.js Voxel Sandbox</p>
+  <!-- Main Menu (with 3D Panorama behind it) -->
+  <div id="main-menu" class="screen-overlay panorama-vignette">
+    <div class="title-wrapper">
+      <h1 class="mc-title">VOXELCRAFT</h1>
+      <div id="splash-text" class="splash-text">Three.js Edition!</div>
+    </div>
+
+    <div class="mc-menu-buttons">
+      <button id="btn-menu-play" class="mc-btn mc-btn-primary">Play World</button>
+      <button id="btn-menu-new" class="mc-btn">Generate New World</button>
+      <button id="btn-menu-controls" class="mc-btn">Controls</button>
+    </div>
+
+    <div id="controls-panel" class="controls-panel hidden">
       <div class="controls-grid">
         <div><span>W A S D</span> Move</div>
         <div><span>Mouse</span> Look around</div>
@@ -46,16 +55,42 @@
         <div><span>Shift</span> Sprint</div>
         <div><span>Left Click</span> Break block</div>
         <div><span>Right Click</span> Place block</div>
-        <div><span>1 - 9 / Scroll</span> Select block</div>
-        <div><span>F</span> Toggle Fly mode</div>
-        <div><span>F3</span> Debug info</div>
-        <div><span>Esc</span> Pause</div>
+        <div><span>E</span> Inventory</div>
+        <div><span>1 - 9 / Scroll</span> Hotbar</div>
+        <div><span>F</span> Toggle Fly</div>
+        <div><span>F3</span> Debug HUD</div>
       </div>
-      <div class="menu-actions">
-        <button id="btn-play" class="btn-primary">Play</button>
-        <button id="btn-reset" class="btn-secondary">New World</button>
+    </div>
+
+    <p id="save-status" class="save-status"></p>
+    <div class="menu-footer">VoxelCraft • Three.js Voxel Sandbox</div>
+  </div>
+
+  <!-- Pause Menu (Esc) -->
+  <div id="pause-menu" class="screen-overlay hidden">
+    <div class="menu-card">
+      <h2>Game Paused</h2>
+      <div class="mc-menu-buttons">
+        <button id="btn-resume" class="mc-btn mc-btn-primary">Back to Game</button>
+        <button id="btn-pause-new" class="mc-btn">New World</button>
+        <button id="btn-quit-title" class="mc-btn">Save &amp; Quit to Title</button>
       </div>
-      <p id="save-status" class="save-status"></p>
+    </div>
+  </div>
+
+  <!-- Inventory Menu (E) -->
+  <div id="inventory-menu" class="screen-overlay hidden">
+    <div class="inv-window">
+      <div class="inv-header">
+        <span>Block Inventory</span>
+        <span id="inv-hover-name" class="inv-hover-name">Select a block</span>
+      </div>
+      <div id="inv-grid" class="inv-grid"></div>
+      <div class="inv-divider">Hotbar (click slot to select, click block above to equip)</div>
+      <div id="inv-hotbar" class="inv-hotbar"></div>
+      <div class="inv-footer">
+        <button id="btn-inv-close" class="mc-btn">Close (E)</button>
+      </div>
     </div>
   </div>
 
