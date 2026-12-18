@@ -89,13 +89,22 @@ export class World {
     this.opaqueMaterial = new THREE.MeshLambertMaterial({
       map: atlasTexture,
       vertexColors: true,
+      alphaTest: 0.5,
     });
 
-    this.transparentMaterial = new THREE.MeshLambertMaterial({
+    this.waterMaterial = new THREE.MeshLambertMaterial({
       map: atlasTexture,
       vertexColors: true,
       transparent: true,
-      alphaTest: 0.1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    this.glassMaterial = new THREE.MeshLambertMaterial({
+      map: atlasTexture,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
   }
@@ -254,7 +263,8 @@ export class World {
       cz,
       blocks,
       opaqueMesh: null,
-      transparentMesh: null,
+      waterMesh: null,
+      glassMesh: null,
     };
     this.chunks.set(key, chunk);
     return chunk;
@@ -297,7 +307,8 @@ export class World {
     const baseZ = cz * CHUNK_SIZE;
 
     const opaque = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
-    const transp = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
+    const water = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
+    const glass = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
 
     for (let y = 0; y < CHUNK_HEIGHT; y++) {
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
@@ -308,7 +319,12 @@ export class World {
           const wx = baseX + lx;
           const wz = baseZ + lz;
           const blockTransp = isTransparent(blockId);
-          const target = blockTransp ? transp : opaque;
+          const target =
+            blockId === BLOCK.WATER
+              ? water
+              : blockId === BLOCK.GLASS
+              ? glass
+              : opaque;
 
           for (const face of FACES) {
             const [nx, ny, nz] = face.normal;
@@ -362,10 +378,16 @@ export class World {
       this.scene.add(chunk.opaqueMesh);
     }
 
-    if (transp.positions.length > 0) {
-      chunk.transparentMesh = this.createMesh(transp, this.transparentMaterial);
-      chunk.transparentMesh.renderOrder = 1;
-      this.scene.add(chunk.transparentMesh);
+    if (water.positions.length > 0) {
+      chunk.waterMesh = this.createMesh(water, this.waterMaterial);
+      chunk.waterMesh.renderOrder = 1;
+      this.scene.add(chunk.waterMesh);
+    }
+
+    if (glass.positions.length > 0) {
+      chunk.glassMesh = this.createMesh(glass, this.glassMaterial);
+      chunk.glassMesh.renderOrder = 2;
+      this.scene.add(chunk.glassMesh);
     }
   }
 
@@ -386,10 +408,15 @@ export class World {
       chunk.opaqueMesh.geometry.dispose();
       chunk.opaqueMesh = null;
     }
-    if (chunk.transparentMesh) {
-      this.scene.remove(chunk.transparentMesh);
-      chunk.transparentMesh.geometry.dispose();
-      chunk.transparentMesh = null;
+    if (chunk.waterMesh) {
+      this.scene.remove(chunk.waterMesh);
+      chunk.waterMesh.geometry.dispose();
+      chunk.waterMesh = null;
+    }
+    if (chunk.glassMesh) {
+      this.scene.remove(chunk.glassMesh);
+      chunk.glassMesh.geometry.dispose();
+      chunk.glassMesh = null;
     }
   }
 
