@@ -7,7 +7,7 @@ import {
   isPlaceableBlock,
 } from './blocks.js';
 import { executeChatCommand } from './commands.js';
-import { GitHubAuth } from './githubAuth.js';
+import { GitHubAuth } from './githubAuth.js?v=11';
 import {
   ARMOR_SLOTS,
   HOTBAR_SIZE,
