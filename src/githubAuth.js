@@ -57,10 +57,23 @@ export class GitHubAuth {
     }
   }
 
-  startOAuthLogin() {
-    const { clientId, proxyUrl } = this.getOAuthConfig();
-    if (!clientId || !proxyUrl) {
-      throw new Error('Set your GitHub OAuth Client ID and Cloudflare Worker URL first.');
+  async startOAuthLogin() {
+    let { clientId, proxyUrl } = this.getOAuthConfig();
+    if (!proxyUrl) {
+      throw new Error('Missing Cloudflare Worker OAuth proxy URL.');
+    }
+
+    if (!clientId) {
+      const configUrl = proxyUrl.replace(/\/oauth\/token\/?$/, '/oauth/config');
+      const res = await fetch(configUrl);
+      if (res.ok) {
+        const data = await res.json();
+        clientId = data.clientId || '';
+      }
+    }
+
+    if (!clientId) {
+      throw new Error('OAuth Client ID not configured on Worker yet.');
     }
 
     const state = Math.random().toString(36).slice(2) + Date.now().toString(36);

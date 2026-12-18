@@ -36,6 +36,12 @@ export default {
       });
     }
 
+    if (request.method === 'GET' && url.pathname === '/oauth/config') {
+      return new Response(JSON.stringify({ clientId: env.GITHUB_CLIENT_ID || '' }), {
+        headers: { ...headers, 'Content-Type': 'application/json' },
+      });
+    }
+
     if (request.method !== 'POST' || url.pathname !== '/oauth/token') {
       return new Response(JSON.stringify({ error: 'Not found' }), {
         status: 404,

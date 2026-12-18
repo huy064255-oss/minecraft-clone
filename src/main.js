@@ -88,11 +88,7 @@ const ghAvatarEl = document.getElementById('gh-avatar');
 const ghUsernameEl = document.getElementById('gh-username');
 const btnGhLogout = document.getElementById('btn-gh-logout');
 const btnMenuGh = document.getElementById('btn-menu-gh');
-const inputGhClientId = document.getElementById('input-gh-client-id');
-const inputGhProxyUrl = document.getElementById('input-gh-proxy-url');
 const btnGhOauthLogin = document.getElementById('btn-gh-oauth-login');
-const inputGhToken = document.getElementById('input-gh-token');
-const btnGhTokenLogin = document.getElementById('btn-gh-token-login');
 const ghStatusEl = document.getElementById('gh-status');
 const btnGhBack = document.getElementById('btn-gh-back');
 
@@ -823,17 +819,15 @@ btnMpBack.addEventListener('click', () => setGameState(mpReturnState));
 
 // GitHub Auth Listeners
 btnMenuGh.addEventListener('click', () => {
-  const cfg = ghAuth.getOAuthConfig();
-  inputGhClientId.value = cfg.clientId;
-  inputGhProxyUrl.value = cfg.proxyUrl;
   ghStatusEl.textContent = '';
   setGameState('gh');
 });
 
-btnGhOauthLogin.addEventListener('click', () => {
+btnGhOauthLogin.addEventListener('click', async () => {
+  ghStatusEl.textContent = 'Redirecting to GitHub...';
+  ghStatusEl.style.color = '#93c5fd';
   try {
-    ghAuth.saveOAuthConfig(inputGhClientId.value, inputGhProxyUrl.value);
-    ghAuth.startOAuthLogin();
+    await ghAuth.startOAuthLogin();
   } catch (err) {
     ghStatusEl.textContent = err.message;
     ghStatusEl.style.color = '#fca5a5';
@@ -843,51 +837,6 @@ btnGhOauthLogin.addEventListener('click', () => {
 btnGhLogout.addEventListener('click', () => {
   ghAuth.logout();
   updateGitHubUI();
-
-// Handle GitHub OAuth redirect callback (?code=...&state=...)
-ghAuth
-  .handleOAuthCallback()
-  .then((user) => {
-    if (user) {
-      updateGitHubUI();
-      saveStatus.textContent = `Signed in with GitHub as @${user.login}`;
-    }
-  })
-  .catch((err) => {
-    ghStatusEl.textContent = err.message;
-    ghStatusEl.style.color = '#fca5a5';
-    setGameState('gh');
-  });
-});
-
-btnGhTokenLogin.addEventListener('click', async () => {
-  ghStatusEl.textContent = 'Verifying token with GitHub...';
-  ghStatusEl.style.color = '#93c5fd';
-  try {
-    const user = await ghAuth.loginWithToken(inputGhToken.value);
-    inputGhToken.value = '';
-    updateGitHubUI();
-
-// Handle GitHub OAuth redirect callback (?code=...&state=...)
-ghAuth
-  .handleOAuthCallback()
-  .then((user) => {
-    if (user) {
-      updateGitHubUI();
-      saveStatus.textContent = `Signed in with GitHub as @${user.login}`;
-    }
-  })
-  .catch((err) => {
-    ghStatusEl.textContent = err.message;
-    ghStatusEl.style.color = '#fca5a5';
-    setGameState('gh');
-  });
-    ghStatusEl.textContent = `Signed in as @${user.login}!`;
-    setGameState('menu');
-  } catch (err) {
-    ghStatusEl.textContent = err.message;
-    ghStatusEl.style.color = '#fca5a5';
-  }
 });
 
 btnGhBack.addEventListener('click', () => setGameState('menu'));
