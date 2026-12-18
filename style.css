@@ -39,6 +39,25 @@ body {
   line-height: 1;
 }
 
+#mining-bar {
+  position: fixed;
+  top: calc(50% + 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 48px;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+  z-index: 10;
+}
+
+#mining-fill {
+  width: 0%;
+  height: 100%;
+  background: #fde047;
+}
+
 /* Debug HUD */
 #debug-hud {
   position: fixed;

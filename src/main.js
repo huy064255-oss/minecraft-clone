@@ -89,6 +89,8 @@ const ghStatusEl = document.getElementById('gh-status');
 const btnGhBack = document.getElementById('btn-gh-back');
 
 const crosshair = document.getElementById('crosshair');
+const miningBarEl = document.getElementById('mining-bar');
+const miningFillEl = document.getElementById('mining-fill');
 const statusBarsEl = document.getElementById('status-bars');
 const healthBarEl = document.getElementById('health-bar');
 const oxygenBarEl = document.getElementById('oxygen-bar');
@@ -264,12 +266,23 @@ function cycleGameMode(showToast = false) {
 
 updateModeButtons();
 
-// Block Highlight Wireframe
+// Block Highlight Wireframe & Mining Overlay
 const highlightGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004));
 const highlightMat = new THREE.LineBasicMaterial({ color: 0x111111 });
 const highlightMesh = new THREE.LineSegments(highlightGeo, highlightMat);
 highlightMesh.visible = false;
 scene.add(highlightMesh);
+
+const miningOverlayGeo = new THREE.BoxGeometry(1.006, 1.006, 1.006);
+const miningOverlayMat = new THREE.MeshBasicMaterial({
+  color: 0x000000,
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+});
+const miningOverlayMesh = new THREE.Mesh(miningOverlayGeo, miningOverlayMat);
+miningOverlayMesh.visible = false;
+scene.add(miningOverlayMesh);
 
 // Hotbar & Inventory State
 let hotbarBlocks = [...DEFAULT_HOTBAR_BLOCKS];
@@ -433,6 +446,7 @@ function setGameState(nextState) {
 
   if (nextState !== 'playing') {
     player.clearKeys();
+    resetMining();
     stateBadge.classList.add('hidden');
   }
   if (nextState === 'inventory') {
@@ -776,6 +790,17 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const rayDir = new THREE.Vector3();
 let currentTarget = null;
+let isMining = false;
+let miningProgress = 0;
+let miningTargetKey = null;
+
+function resetMining() {
+  miningProgress = 0;
+  miningTargetKey = null;
+  miningBarEl.classList.add('hidden');
+  miningFillEl.style.width = '0%';
+  miningOverlayMesh.visible = false;
+}
 
 function saveWorld() {
   if (mp.role === 'client') return; // Clients don't overwrite host's local world
@@ -786,16 +811,11 @@ function saveWorld() {
 }
 
 window.addEventListener('mousedown', (e) => {
-  if (gameState !== 'playing' || !currentTarget || !player.canModifyBlocks()) return;
+  if (gameState !== 'playing' || !player.canModifyBlocks()) return;
 
   if (e.button === 0) {
-    const { x, y, z, blockId } = currentTarget;
-    if (!BLOCK_DATA[blockId]?.unbreakable) {
-      world.setBlock(x, y, z, BLOCK.AIR);
-      mp.sendBlockEdit(x, y, z, BLOCK.AIR);
-      saveWorld();
-    }
-  } else if (e.button === 2) {
+    isMining = true;
+  } else if (e.button === 2 && currentTarget) {
     const [nx, ny, nz] = currentTarget.normal;
     const tx = currentTarget.x + nx;
     const ty = currentTarget.y + ny;
@@ -807,6 +827,13 @@ window.addEventListener('mousedown', (e) => {
       mp.sendBlockEdit(tx, ty, tz, placeId);
       saveWorld();
     }
+  }
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) {
+    isMining = false;
+    resetMining();
   }
 });
 
@@ -901,12 +928,45 @@ function animate(now) {
         currentTarget.y + 0.5,
         currentTarget.z + 0.5
       );
+
+      // Progressive mining while holding left click
+      const blockInfo = BLOCK_DATA[currentTarget.blockId];
+      if (isMining && blockInfo && !blockInfo.unbreakable) {
+        const key = `${currentTarget.x},${currentTarget.y},${currentTarget.z}`;
+        if (key !== miningTargetKey) {
+          miningTargetKey = key;
+          miningProgress = 0;
+        }
+        const hardness = blockInfo.hardness ?? 1.0;
+        miningProgress += Math.min(dt, 0.05) / hardness;
+
+        if (miningProgress >= 1) {
+          world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+          mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+          saveWorld();
+          resetMining();
+        } else {
+          miningBarEl.classList.remove('hidden');
+          miningFillEl.style.width = `${Math.round(miningProgress * 100)}%`;
+          miningOverlayMesh.visible = true;
+          miningOverlayMesh.position.set(
+            currentTarget.x + 0.5,
+            currentTarget.y + 0.5,
+            currentTarget.z + 0.5
+          );
+          miningOverlayMat.opacity = miningProgress * 0.65;
+        }
+      } else {
+        resetMining();
+      }
     } else {
       highlightMesh.visible = false;
+      resetMining();
     }
   } else {
     highlightMesh.visible = false;
     currentTarget = null;
+    resetMining();
   }
 
   // Update Debug HUD if visible
