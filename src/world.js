@@ -85,6 +85,9 @@ export class World {
     this.chunks = new Map();
     this.edits = new Map(); // "x,y,z" -> blockId
     this.dirtyChunks = new Set();
+    this.waterQueue = new Set();
+    this.waterLevels = new Map(); // "x,y,z" -> spread distance (0 = source, max 6)
+    this.waterTickTimer = 0;
 
     this.opaqueMaterial = new THREE.MeshLambertMaterial({
       map: atlasTexture,
@@ -281,7 +284,7 @@ export class World {
     return chunk.blocks[(wy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
   }
 
-  setBlock(wx, wy, wz, blockId) {
+  setBlock(wx, wy, wz, blockId, { triggerWater = true } = {}) {
     if (wy < 0 || wy >= CHUNK_HEIGHT) return false;
     const cx = World.worldToChunk(wx);
     const cz = World.worldToChunk(wz);
@@ -298,7 +301,98 @@ export class World {
     if (lx === CHUNK_SIZE - 1) this.dirtyChunks.add(World.chunkKey(cx + 1, cz));
     if (lz === 0) this.dirtyChunks.add(World.chunkKey(cx, cz - 1));
     if (lz === CHUNK_SIZE - 1) this.dirtyChunks.add(World.chunkKey(cx, cz + 1));
+
+    if (triggerWater) {
+      if (blockId === BLOCK.WATER) {
+        const key = `${wx},${wy},${wz}`;
+        if (!this.waterLevels.has(key)) this.waterLevels.set(key, 0);
+        this.waterQueue.add(key);
+      } else {
+        this.waterLevels.delete(`${wx},${wy},${wz}`);
+        this.enqueueWaterAround(wx, wy, wz);
+      }
+    }
     return true;
+  }
+
+  enqueueWaterAround(wx, wy, wz) {
+    const dirs = [
+      [0, 1, 0],
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+    ];
+    for (const [dx, dy, dz] of dirs) {
+      const nx = wx + dx;
+      const ny = wy + dy;
+      const nz = wz + dz;
+      if (this.getBlock(nx, ny, nz) === BLOCK.WATER) {
+        this.waterQueue.add(`${nx},${ny},${nz}`);
+      }
+    }
+  }
+
+  updateWater(dt, onFlowBlock = null) {
+    if (this.waterQueue.size === 0) return false;
+    this.waterTickTimer += dt;
+    if (this.waterTickTimer < 0.22) return false;
+    this.waterTickTimer = 0;
+
+    const batch = [];
+    for (const key of this.waterQueue) {
+      batch.push(key);
+      this.waterQueue.delete(key);
+      if (batch.length >= 64) break;
+    }
+
+    let changed = false;
+    const horiz = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+
+    for (const key of batch) {
+      const [x, y, z] = key.split(',').map(Number);
+      if (this.getBlock(x, y, z) !== BLOCK.WATER) continue;
+
+      const level = this.waterLevels.get(key) ?? 0;
+
+      // 1. Flow straight down if air below
+      if (y > 1 && this.getBlock(x, y - 1, z) === BLOCK.AIR) {
+        const downKey = `${x},${y - 1},${z}`;
+        this.waterLevels.set(downKey, 0);
+        if (this.setBlock(x, y - 1, z, BLOCK.WATER, { triggerWater: false })) {
+          this.waterQueue.add(downKey);
+          onFlowBlock?.(x, y - 1, z, BLOCK.WATER);
+          changed = true;
+        }
+        continue;
+      }
+
+      // 2. Flow horizontally if supported below and within spread range
+      if (level >= 6) continue;
+      const below = this.getBlock(x, y - 1, z);
+      if (below === BLOCK.AIR) continue;
+
+      for (const [dx, dz] of horiz) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (this.getBlock(nx, y, nz) === BLOCK.AIR) {
+          const nextKey = `${nx},${y},${nz}`;
+          this.waterLevels.set(nextKey, level + 1);
+          if (this.setBlock(nx, y, nz, BLOCK.WATER, { triggerWater: false })) {
+            this.waterQueue.add(nextKey);
+            onFlowBlock?.(nx, y, nz, BLOCK.WATER);
+            changed = true;
+          }
+        }
+      }
+    }
+
+    return changed;
   }
 
   buildChunkMesh(chunk) {
@@ -486,6 +580,9 @@ export class World {
     this.chunks.clear();
     this.dirtyChunks.clear();
     this.edits.clear();
+    this.waterQueue.clear();
+    this.waterLevels.clear();
+    this.waterTickTimer = 0;
   }
 
   serializeEdits() {

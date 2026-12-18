@@ -1481,6 +1481,12 @@ function animate(now) {
     world.updateAround(8.5, 8.5);
   } else if (gameState === 'playing') {
     player.update(dt);
+    if (mp.role !== 'client') {
+      const flowed = world.updateWater(dt, (x, y, z, blockId) => {
+        mp.sendBlockEdit(x, y, z, blockId);
+      });
+      if (flowed) saveWorld();
+    }
     world.updateAround(player.position.x, player.position.z);
     mp.sendPlayerState(player);
     if (player.dead) {

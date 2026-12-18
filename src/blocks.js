@@ -173,7 +173,8 @@ export function getBlockDrop(blockId) {
 }
 
 export function isPlaceableBlock(id) {
-  return id > 0 && id < 100 && Boolean(BLOCK_DATA[id]?.solid);
+  const data = BLOCK_DATA[id];
+  return id > 0 && id < 100 && Boolean(data?.solid || data?.fluid);
 }
 
 export const DEFAULT_HOTBAR_BLOCKS = [
@@ -198,6 +199,7 @@ export const INVENTORY_BLOCKS = [
   BLOCK.OAK_LEAVES,
   BLOCK.SAND,
   BLOCK.GLASS,
+  BLOCK.WATER,
   BLOCK.BRICK,
   BLOCK.COAL_ORE,
   BLOCK.BEDROCK,
