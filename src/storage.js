@@ -159,4 +159,45 @@ export class WorldStorage {
     this.persist();
     return true;
   }
+
+  exportWorldData(id) {
+    const target = this.worlds.find((w) => w.id === id);
+    if (!target) return null;
+
+    let inventory = null;
+    try {
+      const raw = localStorage.getItem(`voxelcraft_inv_v2_${target.id}`);
+      if (raw) inventory = JSON.parse(raw);
+    } catch {
+      inventory = null;
+    }
+
+    return {
+      format: 'voxelcraft-world-v1',
+      name: target.name,
+      seed: target.seed,
+      edits: Array.isArray(target.edits) ? target.edits : [],
+      inventory,
+      exportedAt: Date.now(),
+    };
+  }
+
+  importWorldData(data) {
+    if (!data || typeof data !== 'object' || typeof data.seed !== 'number') {
+      throw new Error('Invalid VoxelCraft world file.');
+    }
+
+    const edits = Array.isArray(data.edits) ? data.edits : [];
+    const created = this.createWorld(
+      data.name ? `${data.name}` : 'Imported World',
+      data.seed,
+      edits
+    );
+
+    if (data.inventory && typeof data.inventory === 'object') {
+      localStorage.setItem(`voxelcraft_inv_v2_${created.id}`, JSON.stringify(data.inventory));
+    }
+
+    return created;
+  }
 }

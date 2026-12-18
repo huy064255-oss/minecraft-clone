@@ -67,6 +67,8 @@ const inputWorldName = document.getElementById('input-world-name');
 const inputWorldSeed = document.getElementById('input-world-seed');
 const btnCreateWorld = document.getElementById('btn-create-world');
 const worldsListEl = document.getElementById('worlds-list');
+const inputImportWorld = document.getElementById('input-import-world');
+const btnWorldsImport = document.getElementById('btn-worlds-import');
 const btnWorldsSync = document.getElementById('btn-worlds-sync');
 const btnWorldsBack = document.getElementById('btn-worlds-back');
 
@@ -832,6 +834,26 @@ function renderWorldsList() {
     });
     actions.appendChild(playBtn);
 
+    const exportBtn = document.createElement('button');
+    exportBtn.className = 'mc-btn mc-btn-small';
+    exportBtn.textContent = 'Export';
+    exportBtn.addEventListener('click', () => {
+      if (w.id === storage.activeWorldId) {
+        saveWorld();
+      }
+      const data = storage.exportWorldData(w.id);
+      if (!data) return;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = (w.name || 'world').replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
+      a.href = url;
+      a.download = `${safeName}.voxelcraft.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    actions.appendChild(exportBtn);
+
     const delBtn = document.createElement('button');
     delBtn.className = 'mc-btn mc-btn-danger mc-btn-small';
     delBtn.textContent = 'Delete';
@@ -906,6 +928,29 @@ btnCreateWorld.addEventListener('click', () => {
   saveStatus.textContent = `Active World: "${created.name}" (Seed: ${created.seed})`;
   renderWorldsList();
   scheduleCloudPush();
+});
+
+btnWorldsImport.addEventListener('click', () => {
+  inputImportWorld.value = '';
+  inputImportWorld.click();
+});
+
+inputImportWorld.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const imported = storage.importWorldData(parsed);
+    loadWorldIntoScene(imported.seed, imported.edits, imported.id);
+    player.spawnAt(8, 8);
+    buildHotbar();
+    saveStatus.textContent = `Imported "${imported.name}" (Seed: ${imported.seed})`;
+    renderWorldsList();
+    scheduleCloudPush();
+  } catch (err) {
+    saveStatus.textContent = `Import failed: ${err.message}`;
+  }
 });
 
 btnWorldsSync.addEventListener('click', () => {
