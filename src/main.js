@@ -1206,11 +1206,10 @@ function placeTargetedBlock() {
 
 function breakTargetedBlockInstant() {
   if (!currentTarget || !player.canModifyBlocks()) return;
-  if (!BLOCK_DATA[currentTarget.blockId]?.unbreakable) {
-    world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
-    mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
-    saveWorld();
-  }
+  // Creative mode can break any block, including Bedrock
+  world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+  mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+  saveWorld();
 }
 
 window.addEventListener('mousedown', (e) => {
