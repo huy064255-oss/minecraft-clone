@@ -718,6 +718,17 @@ body {
   box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
 }
 
+.creative-palette {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  background: #8b8b8b;
+  padding: 8px;
+  border: 2px solid #373737;
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
+  margin-bottom: 10px;
+}
+
 .inv-slot {
   position: relative;
   width: 42px;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   BLOCK,
   BLOCK_DATA,
+  INVENTORY_BLOCKS,
   getBlockDrop,
   getBlockTile,
   isPlaceableBlock,
@@ -100,6 +101,10 @@ const armorBarEl = document.getElementById('armor-bar');
 const healthBarEl = document.getElementById('health-bar');
 const oxygenBarEl = document.getElementById('oxygen-bar');
 const hotbarEl = document.getElementById('hotbar');
+const invTitleEl = document.getElementById('inv-title');
+const creativeBodyEl = document.getElementById('creative-body');
+const creativePaletteEl = document.getElementById('creative-palette');
+const survivalBodyEl = document.getElementById('survival-body');
 const invArmorSlotsEl = document.getElementById('inv-armor-slots');
 const invDefenseEl = document.getElementById('inv-defense');
 const invCraftGridEl = document.getElementById('inv-craft-grid');
@@ -461,7 +466,30 @@ function makeInteractiveSlot(stack, placeholder, onInteract, hoverLabel) {
 }
 
 function buildInventoryUI() {
-  // 1. Armor Slots
+  const isCreative = player.gameMode === 'creative';
+  invTitleEl.textContent = isCreative ? 'Creative Inventory' : 'Survival Inventory';
+  creativeBodyEl.classList.toggle('hidden', !isCreative);
+  survivalBodyEl.classList.toggle('hidden', isCreative);
+
+  if (isCreative) {
+    creativePaletteEl.innerHTML = '';
+    INVENTORY_BLOCKS.forEach((blockId) => {
+      const slotEl = makeInteractiveSlot(
+        { id: blockId, count: 1 },
+        null,
+        () => {
+          inventory.slots[selectedSlot] = { id: blockId, count: MAX_STACK };
+          saveInventory();
+          buildHotbar();
+          buildInventoryUI();
+          invHoverName.textContent = `Equipped ${BLOCK_DATA[blockId].name} -> Slot ${selectedSlot + 1}`;
+        },
+        BLOCK_DATA[blockId].name
+      );
+      creativePaletteEl.appendChild(slotEl);
+    });
+  } else {
+    // 1. Armor Slots
   const armorPlaceholders = { helmet: '🪖', chestplate: '🛡️', leggings: '👖', boots: '🥾' };
   invArmorSlotsEl.innerHTML = '';
   for (const key of ARMOR_SLOTS) {
@@ -521,23 +549,27 @@ function buildInventoryUI() {
     }
   };
 
-  // 4. Main Inventory (slots 9..35)
-  invGridEl.innerHTML = '';
-  for (let i = HOTBAR_SIZE; i < HOTBAR_SIZE + MAIN_INV_SIZE; i++) {
-    const slotEl = makeInteractiveSlot(
-      inventory.slots[i],
-      null,
-      (isRight) =>
-        handleSlotClick(
-          () => inventory.slots[i],
-          (val) => {
-            inventory.slots[i] = val;
-          },
-          isRight
-        ),
-      'Empty'
-    );
-    invGridEl.appendChild(slotEl);
+  if (isCreative) {
+    // Skip survival grid/crafting when in Creative
+  } else {
+    // 4. Main Inventory (slots 9..35)
+    invGridEl.innerHTML = '';
+    for (let i = HOTBAR_SIZE; i < HOTBAR_SIZE + MAIN_INV_SIZE; i++) {
+      const slotEl = makeInteractiveSlot(
+        inventory.slots[i],
+        null,
+        (isRight) =>
+          handleSlotClick(
+            () => inventory.slots[i],
+            (val) => {
+              inventory.slots[i] = val;
+            },
+            isRight
+          ),
+        'Empty'
+      );
+      invGridEl.appendChild(slotEl);
+    }
   }
 
   // 5. Hotbar inside Inventory (slots 0..8)
@@ -589,9 +621,10 @@ let panoramaYaw = 0;
 function updateHudVisibility() {
   const showHud = gameState === 'playing' || gameState === 'chat';
   const isSpec = player.gameMode === 'spectator';
+  const hideBars = player.gameMode === 'spectator' || player.gameMode === 'creative';
   crosshair.classList.toggle('hidden', gameState !== 'playing' || isSpec);
   hotbarEl.classList.toggle('hidden', (!showHud && gameState !== 'inventory') || isSpec);
-  statusBarsEl.classList.toggle('hidden', !showHud || isSpec);
+  statusBarsEl.classList.toggle('hidden', !showHud || hideBars);
   chatBox.classList.toggle('hidden', !showHud && chatMessagesEl.children.length === 0);
   chatInput.classList.toggle('hidden', gameState !== 'chat');
   updateMpBadge();
@@ -1013,7 +1046,15 @@ window.addEventListener('mousedown', (e) => {
   if (gameState !== 'playing' || !player.canModifyBlocks()) return;
 
   if (e.button === 0) {
-    isMining = true;
+    if (player.gameMode === 'creative' && currentTarget) {
+      if (!BLOCK_DATA[currentTarget.blockId]?.unbreakable) {
+        world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+        mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+        saveWorld();
+      }
+    } else {
+      isMining = true;
+    }
   } else if (e.button === 2 && currentTarget) {
     const stack = inventory.slots[selectedSlot];
     if (!stack || !isPlaceableBlock(stack.id)) return;
@@ -1025,12 +1066,14 @@ window.addEventListener('mousedown', (e) => {
 
     if (ty >= 0 && ty < CHUNK_HEIGHT && !player.intersectsBlock(tx, ty, tz)) {
       const placeId = stack.id;
-      if (inventory.consumeSlot(selectedSlot, 1)) {
+      if (player.gameMode === 'creative' || inventory.consumeSlot(selectedSlot, 1)) {
         world.setBlock(tx, ty, tz, placeId);
         mp.sendBlockEdit(tx, ty, tz, placeId);
         saveWorld();
-        saveInventory();
-        buildHotbar();
+        if (player.gameMode !== 'creative') {
+          saveInventory();
+          buildHotbar();
+        }
       }
     }
   }

@@ -5,6 +5,9 @@ const MODE_ALIASES = {
   s: 'survival',
   survival: 'survival',
   0: 'survival',
+  c: 'creative',
+  creative: 'creative',
+  1: 'creative',
   a: 'adventure',
   adventure: 'adventure',
   2: 'adventure',
@@ -21,7 +24,7 @@ export function executeChatCommand(rawInput, ctx) {
   switch (cmd) {
     case 'help': {
       ctx.systemMsg(
-        'Commands: /help, /gamemode <survival|adventure|spectator>, /tp <x> <y> <z>, /spawn, /give <block>, /heal, /seed, /clear'
+        'Commands: /help, /gamemode <survival|creative|adventure|spectator>, /tp <x> <y> <z>, /spawn, /give <block>, /heal, /seed, /clear'
       );
       return true;
     }
@@ -31,7 +34,7 @@ export function executeChatCommand(rawInput, ctx) {
       const arg = (args[0] || '').toLowerCase();
       const targetMode = MODE_ALIASES[arg];
       if (!targetMode || !GAME_MODES.includes(targetMode)) {
-        ctx.systemMsg('Usage: /gamemode <survival|adventure|spectator>');
+        ctx.systemMsg('Usage: /gamemode <survival|creative|adventure|spectator>');
         return true;
       }
       ctx.setGameMode(targetMode);

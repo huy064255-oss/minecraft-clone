@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isFluid, isSolid } from './blocks.js';
 
-export const GAME_MODES = ['survival', 'adventure', 'spectator'];
+export const GAME_MODES = ['survival', 'creative', 'adventure', 'spectator'];
 
 const PLAYER_WIDTH = 0.6;
 const PLAYER_HALF = PLAYER_WIDTH / 2;
@@ -45,6 +45,7 @@ export class Player {
     this.deathReason = '';
 
     this.keys = new Set();
+    this.lastSpaceTime = 0;
     this.lastWTime = 0;
     this.sprintToggled = false;
 
@@ -60,6 +61,10 @@ export class Player {
       this.velocity.set(0, 0, 0);
       this.fallStartY = null;
       this.oxygen = this.maxOxygen;
+    } else if (mode === 'creative') {
+      this.fallStartY = null;
+      this.oxygen = this.maxOxygen;
+      this.health = this.maxHealth;
     } else {
       this.flying = false;
       this.fallStartY = this.position.y;
@@ -67,7 +72,7 @@ export class Player {
   }
 
   canModifyBlocks() {
-    return this.gameMode === 'survival';
+    return this.gameMode === 'survival' || this.gameMode === 'creative';
   }
 
   spawnAt(x, z) {
@@ -98,6 +103,22 @@ export class Player {
 
   onKeyDown(code) {
     const now = performance.now();
+
+    // Double-tap Space to toggle flying in Creative mode
+    if (this.gameMode === 'creative' && code === 'Space' && !this.keys.has('Space')) {
+      if (now - this.lastSpaceTime < 280) {
+        this.flying = !this.flying;
+        this.velocity.y = 0;
+        this.lastSpaceTime = 0;
+      } else {
+        this.lastSpaceTime = now;
+      }
+    }
+
+    if (this.gameMode === 'creative' && code === 'KeyF' && !this.keys.has('KeyF')) {
+      this.flying = !this.flying;
+      this.velocity.y = 0;
+    }
 
     // Double-tap W to sprint
     if (code === 'KeyW' && !this.keys.has('KeyW')) {
@@ -131,7 +152,9 @@ export class Player {
   }
 
   takeDamage(amount, reason) {
-    if (this.gameMode === 'spectator' || this.dead || amount <= 0) return;
+    if (this.gameMode === 'spectator' || this.gameMode === 'creative' || this.dead || amount <= 0) {
+      return;
+    }
     const defense = this.getDefense ? this.getDefense() : 0;
     // Each defense point reduces incoming damage by ~6% (max ~66%)
     const mitigated = Math.max(1, Math.round(amount * (1 - Math.min(0.66, defense * 0.06))));
@@ -242,7 +265,28 @@ export class Player {
       return;
     }
 
-    this.flying = false;
+    if (this.gameMode === 'creative' && this.flying) {
+      const targetSpeed = this.sprinting ? FLY_FAST_SPEED : FLY_SPEED;
+      const smooth = Math.min(1, clampedDt * 12);
+
+      this.velocity.x += (moveX * targetSpeed - this.velocity.x) * smooth;
+      this.velocity.z += (moveZ * targetSpeed - this.velocity.z) * smooth;
+
+      let targetVy = 0;
+      if (this.keys.has('Space')) targetVy += FLY_SPEED * 0.9;
+      if (shiftHeld) targetVy -= FLY_SPEED * 0.9;
+      this.velocity.y += (targetVy - this.velocity.y) * smooth;
+
+      this.moveAxis('x', this.velocity.x * clampedDt);
+      this.moveAxis('z', this.velocity.z * clampedDt);
+      this.moveAxis('y', this.velocity.y * clampedDt);
+      this.syncCamera();
+      return;
+    }
+
+    if (this.gameMode !== 'creative') {
+      this.flying = false;
+    }
 
     if (this.inWater) {
       this.fallStartY = null;
