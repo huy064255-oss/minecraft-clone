@@ -941,7 +941,20 @@ inputImportWorld.addEventListener('change', async (e) => {
   try {
     const text = await file.text();
     const parsed = JSON.parse(text);
-    const imported = storage.importWorldData(parsed);
+    let imported;
+    try {
+      imported = storage.importWorldData(parsed);
+    } catch (err) {
+      if (err.code === 'SEED_MISMATCH') {
+        const strip = confirm(
+          'Warning: This world file\'s seed was changed after export, so old block edits may float or cut into water/terrain.\n\nClick OK to import the new seed cleanly (without old edits), or Cancel to abort.'
+        );
+        if (!strip) return;
+        imported = storage.importWorldData(parsed, { stripEdits: true });
+      } else {
+        throw err;
+      }
+    }
     loadWorldIntoScene(imported.seed, imported.edits, imported.id);
     player.spawnAt(8, 8);
     buildHotbar();

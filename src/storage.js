@@ -172,29 +172,53 @@ export class WorldStorage {
       inventory = null;
     }
 
+    const edits = Array.isArray(target.edits) ? target.edits : [];
     return {
       format: 'voxelcraft-world-v1',
       name: target.name,
       seed: target.seed,
-      edits: Array.isArray(target.edits) ? target.edits : [],
+      edits,
+      checksum: WorldStorage.computeChecksum(target.seed, edits),
       inventory,
       exportedAt: Date.now(),
     };
   }
 
-  importWorldData(data) {
+  static computeChecksum(seed, edits) {
+    const str = `${seed}:${edits.length}:${edits.slice(0, 64).map((e) => e.join('=')).join('|')}`;
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16);
+  }
+
+  importWorldData(data, { stripEdits = false } = {}) {
     if (!data || typeof data !== 'object' || typeof data.seed !== 'number') {
       throw new Error('Invalid VoxelCraft world file.');
     }
 
-    const edits = Array.isArray(data.edits) ? data.edits : [];
+    const rawEdits = Array.isArray(data.edits) ? data.edits : [];
+    const seedMismatch =
+      Boolean(data.checksum) &&
+      rawEdits.length > 0 &&
+      WorldStorage.computeChecksum(data.seed, rawEdits) !== data.checksum;
+
+    if (seedMismatch && !stripEdits) {
+      const err = new Error('SEED_MISMATCH');
+      err.code = 'SEED_MISMATCH';
+      throw err;
+    }
+
+    const edits = stripEdits ? [] : rawEdits;
     const created = this.createWorld(
       data.name ? `${data.name}` : 'Imported World',
       data.seed,
       edits
     );
 
-    if (data.inventory && typeof data.inventory === 'object') {
+    if (!stripEdits && data.inventory && typeof data.inventory === 'object') {
       localStorage.setItem(`voxelcraft_inv_v2_${created.id}`, JSON.stringify(data.inventory));
     }
 
