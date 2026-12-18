@@ -45,6 +45,11 @@ export class Player {
     this.deathReason = '';
 
     this.keys = new Set();
+    this.touchForward = 0;
+    this.touchStrafe = 0;
+    this.touchJump = false;
+    this.touchDescend = false;
+    this.touchSprint = false;
     this.lastSpaceTime = 0;
     this.lastWTime = 0;
     this.sprintToggled = false;
@@ -140,6 +145,10 @@ export class Player {
 
   clearKeys() {
     this.keys.clear();
+    this.touchForward = 0;
+    this.touchStrafe = 0;
+    this.touchJump = false;
+    this.touchDescend = false;
     this.sprintToggled = false;
     this.sprinting = false;
   }
@@ -217,16 +226,16 @@ export class Player {
     this.inWater = isFluid(feetBlock) || isFluid(waistBlock);
     this.headInWater = isFluid(eyeBlock);
 
-    // Horizontal movement input
-    let forward = 0;
-    let strafe = 0;
+    // Horizontal movement input (keyboard + touch joystick)
+    let forward = this.touchForward;
+    let strafe = this.touchStrafe;
     if (this.keys.has('KeyW')) forward += 1;
     if (this.keys.has('KeyS')) forward -= 1;
     if (this.keys.has('KeyA')) strafe -= 1;
     if (this.keys.has('KeyD')) strafe += 1;
 
     const len = Math.hypot(forward, strafe);
-    if (len > 0) {
+    if (len > 1) {
       forward /= len;
       strafe /= len;
     }
@@ -236,12 +245,13 @@ export class Player {
     const moveX = -sin * forward + cos * strafe;
     const moveZ = -cos * forward - sin * strafe;
 
-    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const shiftHeld = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchDescend;
     const ctrlHeld = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
+    const jumpHeld = this.keys.has('Space') || this.touchJump;
 
     const wantsSprint =
-      forward > 0 &&
-      (ctrlHeld || this.sprintToggled || (!this.flying && !this.inWater && shiftHeld));
+      forward > 0.2 &&
+      (this.touchSprint || ctrlHeld || this.sprintToggled || (!this.flying && !this.inWater && shiftHeld));
     this.sprinting = wantsSprint;
 
     if (this.gameMode === 'spectator') {
@@ -254,7 +264,7 @@ export class Player {
       this.velocity.z += (moveZ * targetSpeed - this.velocity.z) * smooth;
 
       let targetVy = 0;
-      if (this.keys.has('Space')) targetVy += FLY_SPEED * 0.9;
+      if (jumpHeld) targetVy += FLY_SPEED * 0.9;
       if (shiftHeld) targetVy -= FLY_SPEED * 0.9;
       this.velocity.y += (targetVy - this.velocity.y) * smooth;
 
@@ -273,7 +283,7 @@ export class Player {
       this.velocity.z += (moveZ * targetSpeed - this.velocity.z) * smooth;
 
       let targetVy = 0;
-      if (this.keys.has('Space')) targetVy += FLY_SPEED * 0.9;
+      if (jumpHeld) targetVy += FLY_SPEED * 0.9;
       if (shiftHeld) targetVy -= FLY_SPEED * 0.9;
       this.velocity.y += (targetVy - this.velocity.y) * smooth;
 
@@ -295,7 +305,7 @@ export class Player {
       this.velocity.x += (moveX * targetSpeed - this.velocity.x) * smooth;
       this.velocity.z += (moveZ * targetSpeed - this.velocity.z) * smooth;
 
-      if (this.keys.has('Space')) {
+      if (jumpHeld) {
         const aboveWaist = this.world.getBlock(bx, Math.floor(this.position.y + 1.2), bz);
         if (
           !isFluid(aboveWaist) &&
@@ -318,7 +328,7 @@ export class Player {
       this.velocity.z = moveZ * speed;
 
       this.velocity.y -= GRAVITY * clampedDt;
-      if (this.keys.has('Space') && this.onGround) {
+      if (jumpHeld && this.onGround) {
         this.velocity.y = JUMP_SPEED;
         this.onGround = false;
       }

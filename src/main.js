@@ -123,6 +123,23 @@ const debugTarget = document.getElementById('debug-target');
 const debugMode = document.getElementById('debug-mode');
 const stateBadge = document.getElementById('state-badge');
 
+// Mobile Touch Elements
+const mobileControlsEl = document.getElementById('mobile-controls');
+const touchJoystickEl = document.getElementById('touch-joystick');
+const touchStickThumbEl = document.getElementById('touch-stick-thumb');
+const btnTouchPause = document.getElementById('btn-touch-pause');
+const btnTouchInv = document.getElementById('btn-touch-inv');
+const btnTouchMode = document.getElementById('btn-touch-mode');
+const btnTouchChat = document.getElementById('btn-touch-chat');
+const btnTouchFly = document.getElementById('btn-touch-fly');
+const btnTouchSprint = document.getElementById('btn-touch-sprint');
+const btnTouchBreak = document.getElementById('btn-touch-break');
+const btnTouchPlace = document.getElementById('btn-touch-place');
+const btnTouchDescend = document.getElementById('btn-touch-descend');
+const btnTouchJump = document.getElementById('btn-touch-jump');
+
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
 // Random Splash
 splashTextEl.textContent =
   SPLASH_LINES[Math.floor(Math.random() * SPLASH_LINES.length)];
@@ -372,6 +389,12 @@ function buildHotbar() {
     if (stack) {
       slot.appendChild(createItemVisual(stack));
     }
+    slot.addEventListener('pointerdown', (e) => {
+      if (gameState === 'playing') {
+        e.stopPropagation();
+        selectSlot(idx);
+      }
+    });
     hotbarEl.appendChild(slot);
   }
 }
@@ -624,6 +647,9 @@ function updateHudVisibility() {
   statusBarsEl.classList.toggle('hidden', !showHud || hideBars);
   chatBox.classList.toggle('hidden', !showHud && chatMessagesEl.children.length === 0);
   chatInput.classList.toggle('hidden', gameState !== 'chat');
+  mobileControlsEl.classList.toggle('hidden', !isTouchDevice || gameState !== 'playing');
+  btnTouchFly.classList.toggle('hidden', player.gameMode !== 'creative');
+  btnTouchFly.classList.toggle('active', player.flying);
   updateMpBadge();
 }
 
@@ -715,7 +741,13 @@ function setGameState(nextState) {
 function startOrResumeGame() {
   setGameState('playing');
   player.syncCamera();
-  renderer.domElement.requestPointerLock();
+  if (!isTouchDevice && renderer.domElement.requestPointerLock) {
+    try {
+      renderer.domElement.requestPointerLock();
+    } catch {
+      // Ignore on browsers without pointer lock
+    }
+  }
 }
 
 function renderWorldsList() {
@@ -1039,40 +1071,50 @@ function saveWorld() {
   }
 }
 
+function placeTargetedBlock() {
+  if (!currentTarget || !player.canModifyBlocks()) return;
+  const stack = inventory.slots[selectedSlot];
+  if (!stack || !isPlaceableBlock(stack.id)) return;
+
+  const [nx, ny, nz] = currentTarget.normal;
+  const tx = currentTarget.x + nx;
+  const ty = currentTarget.y + ny;
+  const tz = currentTarget.z + nz;
+
+  if (ty >= 0 && ty < CHUNK_HEIGHT && !player.intersectsBlock(tx, ty, tz)) {
+    const placeId = stack.id;
+    if (player.gameMode === 'creative' || inventory.consumeSlot(selectedSlot, 1)) {
+      world.setBlock(tx, ty, tz, placeId);
+      mp.sendBlockEdit(tx, ty, tz, placeId);
+      saveWorld();
+      if (player.gameMode !== 'creative') {
+        saveInventory();
+        buildHotbar();
+      }
+    }
+  }
+}
+
+function breakTargetedBlockInstant() {
+  if (!currentTarget || !player.canModifyBlocks()) return;
+  if (!BLOCK_DATA[currentTarget.blockId]?.unbreakable) {
+    world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+    mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
+    saveWorld();
+  }
+}
+
 window.addEventListener('mousedown', (e) => {
-  if (gameState !== 'playing' || !player.canModifyBlocks()) return;
+  if (gameState !== 'playing' || !player.canModifyBlocks() || isTouchDevice) return;
 
   if (e.button === 0) {
-    if (player.gameMode === 'creative' && currentTarget) {
-      if (!BLOCK_DATA[currentTarget.blockId]?.unbreakable) {
-        world.setBlock(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
-        mp.sendBlockEdit(currentTarget.x, currentTarget.y, currentTarget.z, BLOCK.AIR);
-        saveWorld();
-      }
+    if (player.gameMode === 'creative') {
+      breakTargetedBlockInstant();
     } else {
       isMining = true;
     }
-  } else if (e.button === 2 && currentTarget) {
-    const stack = inventory.slots[selectedSlot];
-    if (!stack || !isPlaceableBlock(stack.id)) return;
-
-    const [nx, ny, nz] = currentTarget.normal;
-    const tx = currentTarget.x + nx;
-    const ty = currentTarget.y + ny;
-    const tz = currentTarget.z + nz;
-
-    if (ty >= 0 && ty < CHUNK_HEIGHT && !player.intersectsBlock(tx, ty, tz)) {
-      const placeId = stack.id;
-      if (player.gameMode === 'creative' || inventory.consumeSlot(selectedSlot, 1)) {
-        world.setBlock(tx, ty, tz, placeId);
-        mp.sendBlockEdit(tx, ty, tz, placeId);
-        saveWorld();
-        if (player.gameMode !== 'creative') {
-          saveInventory();
-          buildHotbar();
-        }
-      }
-    }
+  } else if (e.button === 2) {
+    placeTargetedBlock();
   }
 });
 
@@ -1081,6 +1123,174 @@ window.addEventListener('mouseup', (e) => {
     isMining = false;
     resetMining();
   }
+});
+
+// Mobile Virtual Joystick & Touch Look
+let joyTouchId = null;
+let lookTouchId = null;
+let lookLastX = 0;
+let lookLastY = 0;
+
+function updateJoystickFromTouch(touch) {
+  const rect = touchJoystickEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = rect.width / 2 - 14;
+
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+
+  touchStickThumbEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  player.touchStrafe = dx / maxR;
+  player.touchForward = -dy / maxR;
+}
+
+function resetJoystick() {
+  joyTouchId = null;
+  touchStickThumbEl.style.transform = 'translate(-50%, -50%)';
+  player.touchStrafe = 0;
+  player.touchForward = 0;
+}
+
+touchJoystickEl.addEventListener(
+  'touchstart',
+  (e) => {
+    e.preventDefault();
+    if (joyTouchId !== null) return;
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    updateJoystickFromTouch(t);
+  },
+  { passive: false }
+);
+
+touchJoystickEl.addEventListener(
+  'touchmove',
+  (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === joyTouchId) {
+        updateJoystickFromTouch(t);
+      }
+    }
+  },
+  { passive: false }
+);
+
+touchJoystickEl.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) resetJoystick();
+  }
+});
+touchJoystickEl.addEventListener('touchcancel', resetJoystick);
+
+renderer.domElement.addEventListener(
+  'touchstart',
+  (e) => {
+    if (gameState !== 'playing') return;
+    if (lookTouchId === null) {
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lookLastX = t.clientX;
+      lookLastY = t.clientY;
+    }
+  },
+  { passive: true }
+);
+
+renderer.domElement.addEventListener(
+  'touchmove',
+  (e) => {
+    if (gameState !== 'playing') return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === lookTouchId) {
+        const dx = t.clientX - lookLastX;
+        const dy = t.clientY - lookLastY;
+        lookLastX = t.clientX;
+        lookLastY = t.clientY;
+        player.onMouseMove(dx, dy, 0.0048);
+      }
+    }
+  },
+  { passive: false }
+);
+
+renderer.domElement.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) lookTouchId = null;
+  }
+});
+
+// Mobile Action Buttons
+btnTouchBreak.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  btnTouchBreak.classList.add('pressed');
+  if (player.gameMode === 'creative') {
+    breakTargetedBlockInstant();
+  } else {
+    isMining = true;
+  }
+});
+btnTouchBreak.addEventListener('touchend', () => {
+  btnTouchBreak.classList.remove('pressed');
+  isMining = false;
+  resetMining();
+});
+
+btnTouchPlace.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  btnTouchPlace.classList.add('pressed');
+  placeTargetedBlock();
+});
+btnTouchPlace.addEventListener('touchend', () => btnTouchPlace.classList.remove('pressed'));
+
+btnTouchJump.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  btnTouchJump.classList.add('pressed');
+  player.touchJump = true;
+});
+btnTouchJump.addEventListener('touchend', () => {
+  btnTouchJump.classList.remove('pressed');
+  player.touchJump = false;
+});
+
+btnTouchDescend.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  btnTouchDescend.classList.add('pressed');
+  player.touchDescend = true;
+});
+btnTouchDescend.addEventListener('touchend', () => {
+  btnTouchDescend.classList.remove('pressed');
+  player.touchDescend = false;
+});
+
+btnTouchSprint.addEventListener('click', () => {
+  player.touchSprint = !player.touchSprint;
+  btnTouchSprint.classList.toggle('active', player.touchSprint);
+});
+
+btnTouchFly.addEventListener('click', () => {
+  if (player.gameMode === 'creative') {
+    player.flying = !player.flying;
+    player.velocity.y = 0;
+    btnTouchFly.classList.toggle('active', player.flying);
+  }
+});
+
+btnTouchPause.addEventListener('click', () => setGameState('paused'));
+btnTouchInv.addEventListener('click', () => {
+  if (player.gameMode !== 'spectator') setGameState('inventory');
+});
+btnTouchMode.addEventListener('click', () => cycleGameMode(true));
+btnTouchChat.addEventListener('click', () => {
+  chatInput.value = '';
+  setGameState('chat');
 });
 
 // Resize
