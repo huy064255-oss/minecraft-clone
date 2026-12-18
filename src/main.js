@@ -7,8 +7,9 @@ import {
   getBlockTile,
   isPlaceableBlock,
 } from './blocks.js';
+import { CloudSaveSync } from './cloudSave.js?v=14';
 import { executeChatCommand } from './commands.js';
-import { GitHubAuth } from './githubAuth.js?v=11';
+import { GitHubAuth } from './githubAuth.js?v=14';
 import {
   ARMOR_SLOTS,
   HOTBAR_SIZE,
@@ -66,6 +67,7 @@ const inputWorldName = document.getElementById('input-world-name');
 const inputWorldSeed = document.getElementById('input-world-seed');
 const btnCreateWorld = document.getElementById('btn-create-world');
 const worldsListEl = document.getElementById('worlds-list');
+const btnWorldsSync = document.getElementById('btn-worlds-sync');
 const btnWorldsBack = document.getElementById('btn-worlds-back');
 
 const inputPlayerName = document.getElementById('input-player-name');
@@ -190,11 +192,54 @@ const activeSave = storage.getActiveWorld();
 loadWorldIntoScene(activeSave.seed, activeSave.edits, activeSave.id);
 saveStatus.textContent = `Active World: "${activeSave.name}" (Seed: ${activeSave.seed})`;
 
-// GitHub Auth
+// GitHub Auth & Cloud Sync
 const ghAuth = new GitHubAuth();
+const cloudSave = new CloudSaveSync();
 
 function getLocalPlayerName() {
   return ghAuth.user?.login || inputPlayerName.value.trim() || 'Player';
+}
+
+function scheduleCloudPush() {
+  if (!ghAuth.getToken() || mp.role === 'client') return;
+  cloudSave.schedulePush(
+    () => ghAuth.getToken(),
+    () => storage.exportCloudPayload(),
+    () => {
+      if (ghAuth.user) {
+        saveStatus.textContent = `Active World: "${storage.getActiveWorld()?.name}" • Synced to @${ghAuth.user.login}`;
+      }
+    },
+    (err) => {
+      if (String(err.message).includes('403') || String(err.message).includes('404')) {
+        saveStatus.textContent = 'Re-sign in with GitHub to grant Cloud Save permission.';
+      }
+    }
+  );
+}
+
+async function syncWithGitHubCloud(pushAfterMerge = true) {
+  const token = ghAuth.getToken();
+  if (!token) return;
+
+  saveStatus.textContent = 'Syncing worlds with GitHub...';
+  try {
+    const cloud = await cloudSave.pull(token);
+    if (cloud && storage.mergeCloudPayload(cloud)) {
+      const active = storage.getActiveWorld();
+      loadWorldIntoScene(active.seed, active.edits, active.id);
+      player.spawnAt(8, 8);
+      buildHotbar();
+      if (gameState === 'worlds') renderWorldsList();
+    }
+    if (pushAfterMerge) {
+      await cloudSave.push(token, storage.exportCloudPayload());
+    }
+    const active = storage.getActiveWorld();
+    saveStatus.textContent = `Active World: "${active.name}" • Synced to @${ghAuth.user.login}`;
+  } catch (err) {
+    saveStatus.textContent = `Cloud sync paused: ${err.message} (Sign out & back in if needed)`;
+  }
 }
 
 function updateGitHubUI() {
@@ -203,14 +248,19 @@ function updateGitHubUI() {
     ghUsernameEl.textContent = `@${ghAuth.user.login}${ghAuth.user.authenticated ? ' ✓' : ''}`;
     ghUserBadge.classList.remove('hidden');
     btnMenuGh.classList.add('hidden');
+    btnWorldsSync.classList.toggle('hidden', !ghAuth.getToken());
     inputPlayerName.value = ghAuth.user.login;
   } else {
     ghUserBadge.classList.add('hidden');
     btnMenuGh.classList.remove('hidden');
+    btnWorldsSync.classList.add('hidden');
   }
 }
 
 updateGitHubUI();
+if (ghAuth.getToken()) {
+  syncWithGitHubCloud(false);
+}
 
 // Handle GitHub OAuth redirect callback (?code=...&state=...)
 ghAuth
@@ -218,7 +268,7 @@ ghAuth
   .then((user) => {
     if (user) {
       updateGitHubUI();
-      saveStatus.textContent = `Signed in with GitHub as @${user.login}`;
+      syncWithGitHubCloud(true);
     }
   })
   .catch((err) => {
@@ -371,6 +421,7 @@ function saveInventory() {
   const active = storage.getActiveWorld();
   if (active) {
     inventory.saveForWorld(active.id);
+    scheduleCloudPush();
   }
 }
 
@@ -791,6 +842,7 @@ function renderWorldsList() {
       player.spawnAt(8, 8);
       saveStatus.textContent = `Active World: "${next.name}" (Seed: ${next.seed})`;
       renderWorldsList();
+      scheduleCloudPush();
     });
     actions.appendChild(delBtn);
 
@@ -822,6 +874,10 @@ btnPauseMp.addEventListener('click', () => {
 
 btnQuitTitle.addEventListener('click', () => {
   saveWorld();
+  const token = ghAuth.getToken();
+  if (token && mp.role !== 'client') {
+    cloudSave.push(token, storage.exportCloudPayload()).catch(() => {});
+  }
   setGameState('menu');
 });
 
@@ -849,6 +905,11 @@ btnCreateWorld.addEventListener('click', () => {
   player.spawnAt(8, 8);
   saveStatus.textContent = `Active World: "${created.name}" (Seed: ${created.seed})`;
   renderWorldsList();
+  scheduleCloudPush();
+});
+
+btnWorldsSync.addEventListener('click', () => {
+  syncWithGitHubCloud(true);
 });
 
 btnWorldsBack.addEventListener('click', () => setGameState('menu'));
@@ -898,7 +959,9 @@ btnGhOauthLogin.addEventListener('click', async () => {
 
 btnGhLogout.addEventListener('click', () => {
   ghAuth.logout();
+  cloudSave.clearCache();
   updateGitHubUI();
+  saveStatus.textContent = `Active World: "${storage.getActiveWorld()?.name}" (Local)`;
 });
 
 btnGhBack.addEventListener('click', () => setGameState('menu'));
@@ -1068,6 +1131,7 @@ function saveWorld() {
   const active = storage.getActiveWorld();
   if (active) {
     storage.saveWorldEdits(active.id, world.seed, Array.from(world.edits.entries()));
+    scheduleCloudPush();
   }
 }
 

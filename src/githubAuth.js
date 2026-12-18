@@ -83,7 +83,7 @@ export class GitHubAuth {
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: 'read:user',
+      scope: 'read:user gist',
       state,
     });
 
@@ -145,10 +145,15 @@ export class GitHubAuth {
       name: data.name || data.login,
       avatarUrl: data.avatar_url,
       htmlUrl: data.html_url,
+      token: clean,
       authenticated: true,
     };
     this.saveSession();
     return this.user;
+  }
+
+  getToken() {
+    return this.user?.token || null;
   }
 
   logout() {

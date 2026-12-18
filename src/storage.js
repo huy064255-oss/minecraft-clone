@@ -111,4 +111,52 @@ export class WorldStorage {
     }
     this.persist();
   }
+
+  exportCloudPayload() {
+    const inventories = {};
+    for (const w of this.worlds) {
+      try {
+        const raw = localStorage.getItem(`voxelcraft_inv_v2_${w.id}`);
+        if (raw) inventories[w.id] = JSON.parse(raw);
+      } catch {
+        // Ignore corrupt inventory
+      }
+    }
+    return {
+      worlds: this.worlds,
+      inventories,
+    };
+  }
+
+  mergeCloudPayload(cloud) {
+    if (!cloud || !Array.isArray(cloud.worlds)) return false;
+
+    const byId = new Map();
+    for (const w of this.worlds) {
+      if (w && w.id) byId.set(w.id, w);
+    }
+    for (const cw of cloud.worlds) {
+      if (!cw || !cw.id) continue;
+      const existing = byId.get(cw.id);
+      if (!existing || (cw.updatedAt || 0) >= (existing.updatedAt || 0)) {
+        byId.set(cw.id, cw);
+      }
+    }
+
+    this.worlds = Array.from(byId.values()).sort(
+      (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+    );
+    if (this.worlds.length > 0 && !this.worlds.some((w) => w.id === this.activeWorldId)) {
+      this.activeWorldId = this.worlds[0].id;
+    }
+
+    if (cloud.inventories && typeof cloud.inventories === 'object') {
+      for (const [id, invData] of Object.entries(cloud.inventories)) {
+        localStorage.setItem(`voxelcraft_inv_v2_${id}`, JSON.stringify(invData));
+      }
+    }
+
+    this.persist();
+    return true;
+  }
 }
