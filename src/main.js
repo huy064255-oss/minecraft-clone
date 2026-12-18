@@ -90,8 +90,6 @@ const btnGhLogout = document.getElementById('btn-gh-logout');
 const btnMenuGh = document.getElementById('btn-menu-gh');
 const inputGhToken = document.getElementById('input-gh-token');
 const btnGhTokenLogin = document.getElementById('btn-gh-token-login');
-const inputGhUsername = document.getElementById('input-gh-username');
-const btnGhUserLogin = document.getElementById('btn-gh-user-login');
 const ghStatusEl = document.getElementById('gh-status');
 const btnGhBack = document.getElementById('btn-gh-back');
 
@@ -824,20 +822,6 @@ btnGhTokenLogin.addEventListener('click', async () => {
     inputGhToken.value = '';
     updateGitHubUI();
     ghStatusEl.textContent = `Signed in as @${user.login}!`;
-    setGameState('menu');
-  } catch (err) {
-    ghStatusEl.textContent = err.message;
-    ghStatusEl.style.color = '#fca5a5';
-  }
-});
-
-btnGhUserLogin.addEventListener('click', async () => {
-  ghStatusEl.textContent = 'Looking up GitHub user...';
-  ghStatusEl.style.color = '#93c5fd';
-  try {
-    const user = await ghAuth.loginWithUsername(inputGhUsername.value);
-    updateGitHubUI();
-    ghStatusEl.textContent = `Linked @${user.login}!`;
     setGameState('menu');
   } catch (err) {
     ghStatusEl.textContent = err.message;

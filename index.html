@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VoxelCraft — Three.js Minecraft Clone</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -166,23 +166,14 @@
   <!-- GitHub Login Screen -->
   <div id="gh-menu" class="screen-overlay hidden">
     <div class="panel-card">
-      <h2>GitHub Account</h2>
+      <h2>Sign in with GitHub</h2>
       <p class="mp-desc" style="margin-bottom: 14px;">
-        Sign in with a GitHub Personal Access Token (verified via <code>api.github.com/user</code>) or link a public GitHub username for your player profile.
+        Authenticate your GitHub account using a Personal Access Token (verified directly with <code>api.github.com/user</code>). No special scopes are required.
       </p>
-      <div class="mp-columns">
-        <div class="mp-box">
-          <h3>Sign in with Token</h3>
-          <p class="mp-desc">Verifies your account via GitHub REST API (no special scopes needed).</p>
-          <input id="input-gh-token" type="password" placeholder="ghp_... or github_pat_..." />
-          <button id="btn-gh-token-login" class="mc-btn mc-btn-primary">Sign In</button>
-        </div>
-        <div class="mp-box">
-          <h3>Quick Username Link</h3>
-          <p class="mp-desc">Loads your public GitHub avatar and display name.</p>
-          <input id="input-gh-username" type="text" maxlength="39" placeholder="e.g. octocat" />
-          <button id="btn-gh-user-login" class="mc-btn">Use Username</button>
-        </div>
+      <div class="mp-box">
+        <h3>GitHub Personal Access Token</h3>
+        <input id="input-gh-token" type="password" placeholder="ghp_... or github_pat_..." />
+        <button id="btn-gh-token-login" class="mc-btn mc-btn-primary">Verify &amp; Sign In</button>
       </div>
       <p id="gh-status" class="mp-status"></p>
       <div class="panel-footer">
@@ -242,6 +233,6 @@
     <div id="held-item" class="held-item hidden"></div>
   </div>
 
-  <script type="module" src="./src/main.js?v=7"></script>
+  <script type="module" src="./src/main.js?v=8"></script>
 </body>
 </html>

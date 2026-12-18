@@ -13,8 +13,10 @@ export class GitHubAuth {
       const raw = localStorage.getItem(GH_SESSION_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.login) {
+        if (parsed && parsed.login && parsed.authenticated === true) {
           this.user = parsed;
+        } else {
+          localStorage.removeItem(GH_SESSION_KEY);
         }
       }
     } catch {
@@ -50,28 +52,6 @@ export class GitHubAuth {
       avatarUrl: data.avatar_url,
       htmlUrl: data.html_url,
       authenticated: true,
-    };
-    this.saveSession();
-    return this.user;
-  }
-
-  async loginWithUsername(username) {
-    const clean = (username || '').trim().replace(/^@/, '');
-    if (!clean) throw new Error('Enter a GitHub username.');
-
-    const res = await fetch(`https://api.github.com/users/${encodeURIComponent(clean)}`, {
-      headers: { Accept: 'application/vnd.github+json' },
-    });
-    if (!res.ok) {
-      throw new Error(`GitHub user "${clean}" not found (${res.status}).`);
-    }
-    const data = await res.json();
-    this.user = {
-      login: data.login,
-      name: data.name || data.login,
-      avatarUrl: data.avatar_url,
-      htmlUrl: data.html_url,
-      authenticated: false,
     };
     this.saveSession();
     return this.user;
