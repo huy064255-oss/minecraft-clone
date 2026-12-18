@@ -6,13 +6,14 @@ import {
   INVENTORY_BLOCKS,
   getBlockTile,
 } from './blocks.js';
-import { Player } from './player.js';
+import { GAME_MODES, Player } from './player.js';
 import { raycastVoxel } from './raycast.js';
 import { createTextureAtlas, drawTileIcon } from './textures.js';
 import { CHUNK_HEIGHT, World } from './world.js';
 
 const SAVE_KEY = 'voxelcraft_save_v1';
 const HOTBAR_SAVE_KEY = 'voxelcraft_hotbar_v1';
+const MODE_SAVE_KEY = 'voxelcraft_mode_v1';
 
 const SPLASH_LINES = [
   'Three.js Edition!',
@@ -28,19 +29,28 @@ const container = document.getElementById('game-container');
 const mainMenu = document.getElementById('main-menu');
 const pauseMenu = document.getElementById('pause-menu');
 const inventoryMenu = document.getElementById('inventory-menu');
+const deathMenu = document.getElementById('death-menu');
+const deathReasonEl = document.getElementById('death-reason');
 const controlsPanel = document.getElementById('controls-panel');
 const splashTextEl = document.getElementById('splash-text');
 const saveStatus = document.getElementById('save-status');
 
 const btnMenuPlay = document.getElementById('btn-menu-play');
+const btnMenuMode = document.getElementById('btn-menu-mode');
 const btnMenuNew = document.getElementById('btn-menu-new');
 const btnMenuControls = document.getElementById('btn-menu-controls');
 const btnResume = document.getElementById('btn-resume');
+const btnPauseMode = document.getElementById('btn-pause-mode');
 const btnPauseNew = document.getElementById('btn-pause-new');
 const btnQuitTitle = document.getElementById('btn-quit-title');
 const btnInvClose = document.getElementById('btn-inv-close');
+const btnRespawn = document.getElementById('btn-respawn');
+const btnDeathTitle = document.getElementById('btn-death-title');
 
 const crosshair = document.getElementById('crosshair');
+const statusBarsEl = document.getElementById('status-bars');
+const healthBarEl = document.getElementById('health-bar');
+const oxygenBarEl = document.getElementById('oxygen-bar');
 const hotbarEl = document.getElementById('hotbar');
 const invGridEl = document.getElementById('inv-grid');
 const invHotbarEl = document.getElementById('inv-hotbar');
@@ -99,8 +109,39 @@ if (savedRaw && world.loadEdits(savedRaw)) {
 
 // Player
 const player = new Player(camera, world);
+const savedMode = localStorage.getItem(MODE_SAVE_KEY);
+if (savedMode && GAME_MODES.includes(savedMode)) {
+  player.setGameMode(savedMode);
+}
 world.buildInitialChunks(8, 8);
 player.spawnAt(8, 8);
+
+function formatModeName(mode) {
+  return mode.charAt(0).toUpperCase() + mode.slice(1);
+}
+
+function updateModeButtons() {
+  const label = `Game Mode: ${formatModeName(player.gameMode)}`;
+  btnMenuMode.textContent = label;
+  btnPauseMode.textContent = label;
+}
+
+function cycleGameMode(showToast = false) {
+  const idx = GAME_MODES.indexOf(player.gameMode);
+  const next = GAME_MODES[(idx + 1) % GAME_MODES.length];
+  player.setGameMode(next);
+  localStorage.setItem(MODE_SAVE_KEY, next);
+  updateModeButtons();
+  updateHudVisibility();
+  if (showToast) {
+    blockToast.textContent = `Game Mode: ${formatModeName(next)}`;
+    blockToast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => blockToast.classList.add('hidden'), 1400);
+  }
+}
+
+updateModeButtons();
 
 // Block Highlight Wireframe
 const highlightGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004));
@@ -214,19 +255,54 @@ function selectSlot(index, showToast = true) {
 buildHotbar();
 buildInventoryUI();
 
-// Game State Management: 'menu' | 'playing' | 'paused' | 'inventory'
+// Game State Management: 'menu' | 'playing' | 'paused' | 'inventory' | 'dead'
 let gameState = 'menu';
 let panoramaYaw = 0;
+
+function updateHudVisibility() {
+  const showHud = gameState === 'playing';
+  const isSpec = player.gameMode === 'spectator';
+  crosshair.classList.toggle('hidden', !showHud || isSpec);
+  hotbarEl.classList.toggle('hidden', (!showHud && gameState !== 'inventory') || isSpec);
+  statusBarsEl.classList.toggle('hidden', !showHud || isSpec);
+}
+
+function renderStatusBars() {
+  if (player.gameMode === 'spectator') return;
+
+  // 10 hearts = 20 HP
+  healthBarEl.innerHTML = '';
+  for (let i = 0; i < 10; i++) {
+    const heart = document.createElement('span');
+    const hpForHeart = player.health - i * 2;
+    heart.className =
+      'heart-icon' + (hpForHeart >= 2 ? ' full' : hpForHeart === 1 ? ' half' : '');
+    healthBarEl.appendChild(heart);
+  }
+
+  // 10 oxygen bubbles (visible underwater or regenerating)
+  if (player.headInWater || player.oxygen < player.maxOxygen) {
+    oxygenBarEl.classList.remove('hidden');
+    oxygenBarEl.innerHTML = '';
+    const fullBubbles = Math.ceil(player.oxygen);
+    for (let i = 0; i < 10; i++) {
+      const bubble = document.createElement('span');
+      bubble.className = 'bubble-icon' + (i < fullBubbles ? ' full' : '');
+      oxygenBarEl.appendChild(bubble);
+    }
+  } else {
+    oxygenBarEl.classList.add('hidden');
+  }
+}
 
 function setGameState(nextState) {
   gameState = nextState;
   mainMenu.classList.toggle('hidden', nextState !== 'menu');
   pauseMenu.classList.toggle('hidden', nextState !== 'paused');
   inventoryMenu.classList.toggle('hidden', nextState !== 'inventory');
+  deathMenu.classList.toggle('hidden', nextState !== 'dead');
 
-  const showHud = nextState === 'playing';
-  crosshair.classList.toggle('hidden', !showHud);
-  hotbarEl.classList.toggle('hidden', !showHud && nextState !== 'inventory');
+  updateHudVisibility();
 
   if (nextState !== 'playing') {
     player.clearKeys();
@@ -235,6 +311,12 @@ function setGameState(nextState) {
   if (nextState === 'inventory') {
     buildInventoryHotbar();
     invHoverName.textContent = 'Select a block';
+  }
+  if (nextState === 'dead') {
+    deathReasonEl.textContent = player.deathReason || 'You died';
+    if (document.pointerLockElement === renderer.domElement) {
+      document.exitPointerLock();
+    }
   }
 }
 
@@ -257,6 +339,7 @@ function regenerateWorld() {
 
 // Menu Event Listeners
 btnMenuPlay.addEventListener('click', startOrResumeGame);
+btnMenuMode.addEventListener('click', () => cycleGameMode(false));
 
 btnMenuNew.addEventListener('click', () => {
   regenerateWorld();
@@ -267,6 +350,7 @@ btnMenuControls.addEventListener('click', () => {
 });
 
 btnResume.addEventListener('click', startOrResumeGame);
+btnPauseMode.addEventListener('click', () => cycleGameMode(false));
 
 btnPauseNew.addEventListener('click', () => {
   regenerateWorld();
@@ -279,6 +363,16 @@ btnQuitTitle.addEventListener('click', () => {
 });
 
 btnInvClose.addEventListener('click', startOrResumeGame);
+
+btnRespawn.addEventListener('click', () => {
+  player.spawnAt(8, 8);
+  startOrResumeGame();
+});
+
+btnDeathTitle.addEventListener('click', () => {
+  player.spawnAt(8, 8);
+  setGameState('menu');
+});
 
 // Pointer Lock Handling
 document.addEventListener('pointerlockchange', () => {
@@ -305,7 +399,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'KeyE') {
-    if (gameState === 'playing') {
+    if (gameState === 'playing' && player.gameMode !== 'spectator') {
       e.preventDefault();
       setGameState('inventory');
       if (document.pointerLockElement === renderer.domElement) {
@@ -317,6 +411,12 @@ window.addEventListener('keydown', (e) => {
       startOrResumeGame();
       return;
     }
+  }
+
+  if (e.code === 'KeyM' && gameState === 'playing') {
+    e.preventDefault();
+    cycleGameMode(true);
+    return;
   }
 
   if (e.code === 'Escape' && gameState === 'inventory') {
@@ -362,7 +462,7 @@ function saveWorld() {
 }
 
 window.addEventListener('mousedown', (e) => {
-  if (gameState !== 'playing' || !currentTarget) return;
+  if (gameState !== 'playing' || !currentTarget || !player.canModifyBlocks()) return;
 
   if (e.button === 0) {
     const { x, y, z, blockId } = currentTarget;
@@ -418,16 +518,12 @@ function updateEnvironmentAndFov(dt) {
   }
 
   if (gameState === 'playing') {
-    const badges = [];
+    const badges = [formatModeName(player.gameMode).toUpperCase()];
     if (player.flying) badges.push('FLYING');
-    if (player.inWater) badges.push('SWIMMING');
+    if (player.inWater && player.gameMode !== 'spectator') badges.push('SWIMMING');
     if (player.sprinting) badges.push('SPRINTING');
-    if (badges.length > 0) {
-      stateBadge.textContent = badges.join(' • ');
-      stateBadge.classList.remove('hidden');
-    } else {
-      stateBadge.classList.add('hidden');
-    }
+    stateBadge.textContent = badges.join(' • ');
+    stateBadge.classList.remove('hidden');
   }
 }
 
@@ -456,12 +552,17 @@ function animate(now) {
   } else if (gameState === 'playing') {
     player.update(dt);
     world.updateAround(player.position.x, player.position.z);
+    if (player.dead) {
+      setGameState('dead');
+    } else {
+      renderStatusBars();
+    }
   }
 
   updateEnvironmentAndFov(dt);
 
-  // Raycast for targeted block
-  if (gameState === 'playing') {
+  // Raycast for targeted block (only highlight in Survival where blocks can be modified)
+  if (gameState === 'playing' && player.canModifyBlocks()) {
     camera.getWorldDirection(rayDir);
     currentTarget = raycastVoxel(world, camera.position, rayDir, 6);
     if (currentTarget) {
@@ -504,7 +605,7 @@ function animate(now) {
       : player.sprinting
       ? 'Sprinting'
       : 'Walking';
-    debugMode.textContent = `Mode: ${modeLabel}`;
+    debugMode.textContent = `Mode: ${formatModeName(player.gameMode)} (${modeLabel})`;
   }
 
   renderer.render(scene, camera);
