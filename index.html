@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>VoxelCraft — Three.js Minecraft Clone</title>
-  <link rel="stylesheet" href="style.css?v=19" />
+  <link rel="stylesheet" href="style.css?v=20" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
@@ -23,11 +23,8 @@
 
   <!-- Debug HUD (F3) -->
   <div id="debug-hud" class="hidden">
-    <div id="debug-fps">FPS: 60</div>
-    <div id="debug-pos">XYZ: 0 / 0 / 0</div>
-    <div id="debug-chunk">Chunk: 0, 0</div>
-    <div id="debug-target">Target: None</div>
-    <div id="debug-mode">Mode: Walking</div>
+    <div id="debug-left" class="debug-col"></div>
+    <div id="debug-right" class="debug-col debug-col-right"></div>
   </div>
 
   <!-- Movement State Badge -->
@@ -270,6 +267,6 @@
     <div id="held-item" class="held-item hidden"></div>
   </div>
 
-  <script type="module" src="./src/main.js?v=19"></script>
+  <script type="module" src="./src/main.js?v=20"></script>
 </body>
 </html>

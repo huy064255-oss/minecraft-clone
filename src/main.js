@@ -120,11 +120,8 @@ const heldItemEl = document.getElementById('held-item');
 const blockToast = document.getElementById('block-toast');
 
 const debugHud = document.getElementById('debug-hud');
-const debugFps = document.getElementById('debug-fps');
-const debugPos = document.getElementById('debug-pos');
-const debugChunk = document.getElementById('debug-chunk');
-const debugTarget = document.getElementById('debug-target');
-const debugMode = document.getElementById('debug-mode');
+const debugLeftEl = document.getElementById('debug-left');
+const debugRightEl = document.getElementById('debug-right');
 const stateBadge = document.getElementById('state-badge');
 
 // Mobile Touch Elements
@@ -166,6 +163,95 @@ const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 container.appendChild(renderer.domElement);
+
+// Detect GPU / WebGL renderer string once for F3
+let gpuRenderer = 'WebGL';
+try {
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  if (dbg) {
+    gpuRenderer = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || gpuRenderer;
+  }
+} catch {
+  // Ignore if blocked by browser privacy settings
+}
+
+function getFacingInfo(yawRad, pitchRad) {
+  const degYaw = ((-(yawRad * 180) / Math.PI) % 360 + 360) % 360;
+  const degPitch = ((-pitchRad * 180) / Math.PI).toFixed(1);
+  let cardinal = 'North (-Z)';
+  if (degYaw >= 45 && degYaw < 135) cardinal = 'East (+X)';
+  else if (degYaw >= 135 && degYaw < 225) cardinal = 'South (+Z)';
+  else if (degYaw >= 225 && degYaw < 315) cardinal = 'West (-X)';
+  return `${cardinal} (${degYaw.toFixed(1)} / ${degPitch})`;
+}
+
+function renderDebugLines(containerEl, lines) {
+  containerEl.innerHTML = '';
+  for (const text of lines) {
+    const div = document.createElement('div');
+    div.className = 'debug-line';
+    div.textContent = text;
+    containerEl.appendChild(div);
+  }
+}
+
+function updateDebugHud() {
+  const x = player.position.x;
+  const y = player.position.y;
+  const z = player.position.z;
+  const bx = Math.floor(x);
+  const by = Math.floor(y);
+  const bz = Math.floor(z);
+  const cx = World.worldToChunk(bx);
+  const cz = World.worldToChunk(bz);
+  const lx = World.localCoord(bx);
+  const lz = World.localCoord(bz);
+
+  const modeLabel = player.flying
+    ? player.sprinting
+      ? 'Flying (Fast)'
+      : 'Flying'
+    : player.inWater
+    ? player.sprinting
+      ? 'Swimming (Fast)'
+      : 'Swimming'
+    : player.sprinting
+    ? 'Sprinting'
+    : 'Walking';
+
+  const leftLines = [
+    `VoxelCraft 1.0 (Three.js r${THREE.REVISION})`,
+    `${currentFps} fps • ${renderer.info.render.calls} draw calls • ${renderer.info.render.triangles} tris`,
+    `Chunks: ${world.chunks.size} loaded • Seed: ${world.seed}`,
+    `XYZ: ${x.toFixed(3)} / ${y.toFixed(5)} / ${z.toFixed(3)}`,
+    `Block: ${bx} ${by} ${bz} [${lx} ${by} ${lz}]`,
+    `Chunk: ${cx} ${cz}`,
+    `Facing: ${getFacingInfo(player.yaw, player.pitch)}`,
+    `Mode: ${formatModeName(player.gameMode)} (${modeLabel})`,
+  ];
+
+  const mem = performance.memory
+    ? `${Math.round(performance.memory.usedJSHeapSize / 1048576)} / ${Math.round(
+        performance.memory.jsHeapSizeLimit / 1048576
+      )} MB`
+    : 'N/A';
+
+  const rightLines = [
+    `Client: ${navigator.platform || 'Web'} (${isTouchDevice ? 'Touch' : 'Desktop'})`,
+    `Display: ${window.innerWidth}x${window.innerHeight} @ ${window.devicePixelRatio.toFixed(1)}x`,
+    `GPU: ${gpuRenderer.slice(0, 42)}`,
+    `Mem: ${mem}`,
+    `Account: ${ghAuth.user ? `@${ghAuth.user.login}` : 'Guest'}`,
+    `Multiplayer: ${mp.isConnected ? `VC-${mp.roomCode} (${mp.playerCount} online)` : 'Offline'}`,
+    currentTarget
+      ? `Targeted Block: ${currentTarget.x}, ${currentTarget.y}, ${currentTarget.z} (${BLOCK_DATA[currentTarget.blockId].name})`
+      : 'Targeted Block: None',
+  ];
+
+  renderDebugLines(debugLeftEl, leftLines);
+  renderDebugLines(debugRightEl, rightLines);
+}
 
 // Lighting
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0x6b705c, 0.95);
@@ -1558,30 +1644,7 @@ function animate(now) {
 
   // Update Debug HUD if visible
   if (!debugHud.classList.contains('hidden')) {
-    const px = player.position.x.toFixed(1);
-    const py = player.position.y.toFixed(1);
-    const pz = player.position.z.toFixed(1);
-    const cx = World.worldToChunk(Math.floor(player.position.x));
-    const cz = World.worldToChunk(Math.floor(player.position.z));
-
-    debugFps.textContent = `FPS: ${currentFps}`;
-    debugPos.textContent = `XYZ: ${px} / ${py} / ${pz}`;
-    debugChunk.textContent = `Chunk: ${cx}, ${cz} (${world.chunks.size} loaded)`;
-    debugTarget.textContent = currentTarget
-      ? `Target: ${BLOCK_DATA[currentTarget.blockId].name} (${currentTarget.x}, ${currentTarget.y}, ${currentTarget.z})`
-      : 'Target: None';
-    const modeLabel = player.flying
-      ? player.sprinting
-        ? 'Flying (Fast)'
-        : 'Flying'
-      : player.inWater
-      ? player.sprinting
-        ? 'Swimming (Fast)'
-        : 'Swimming'
-      : player.sprinting
-      ? 'Sprinting'
-      : 'Walking';
-    debugMode.textContent = `Mode: ${formatModeName(player.gameMode)} (${modeLabel})`;
+    updateDebugHud();
   }
 
   renderer.render(scene, camera);
