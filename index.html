@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoxelCraft — Three.js Minecraft Clone</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Crosshair -->
+  <div id="crosshair" class="hidden">+</div>
+
+  <!-- Debug HUD (F3) -->
+  <div id="debug-hud" class="hidden">
+    <div id="debug-fps">FPS: 60</div>
+    <div id="debug-pos">XYZ: 0 / 0 / 0</div>
+    <div id="debug-chunk">Chunk: 0, 0</div>
+    <div id="debug-target">Target: None</div>
+    <div id="debug-mode">Mode: Survival</div>
+  </div>
+
+  <!-- Block Name Toast -->
+  <div id="block-toast" class="hidden">Grass Block</div>
+
+  <!-- Hotbar -->
+  <div id="hotbar" class="hidden"></div>
+
+  <!-- Pause / Start Overlay -->
+  <div id="overlay">
+    <div class="menu-card">
+      <h1>VOXELCRAFT</h1>
+      <p class="subtitle">Three.js Voxel Sandbox</p>
+      <div class="controls-grid">
+        <div><span>W A S D</span> Move</div>
+        <div><span>Mouse</span> Look around</div>
+        <div><span>Space</span> Jump / Swim</div>
+        <div><span>Shift</span> Sprint</div>
+        <div><span>Left Click</span> Break block</div>
+        <div><span>Right Click</span> Place block</div>
+        <div><span>1 - 9 / Scroll</span> Select block</div>
+        <div><span>F</span> Toggle Fly mode</div>
+        <div><span>F3</span> Debug info</div>
+        <div><span>Esc</span> Pause</div>
+      </div>
+      <div class="menu-actions">
+        <button id="btn-play" class="btn-primary">Play</button>
+        <button id="btn-reset" class="btn-secondary">New World</button>
+      </div>
+      <p id="save-status" class="save-status"></p>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
