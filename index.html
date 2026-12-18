@@ -55,6 +55,15 @@
 
   <!-- Main Menu (with 3D Panorama behind it) -->
   <div id="main-menu" class="screen-overlay panorama-vignette">
+    <div id="gh-account-bar" class="gh-account-bar">
+      <div id="gh-user-badge" class="gh-user-badge hidden">
+        <img id="gh-avatar" alt="GitHub avatar" />
+        <span id="gh-username">@user</span>
+        <button id="btn-gh-logout" class="mc-btn mc-btn-small">Sign out</button>
+      </div>
+      <button id="btn-menu-gh" class="mc-btn mc-btn-small">Sign in with GitHub</button>
+    </div>
+
     <div class="title-wrapper">
       <h1 class="mc-title">VOXELCRAFT</h1>
       <div id="splash-text" class="splash-text">Three.js Edition!</div>
@@ -79,7 +88,7 @@
         <div><span>E</span> Inventory</div>
         <div><span>1 - 9 / Scroll</span> Hotbar</div>
         <div><span>M</span> Cycle Game Mode</div>
-        <div><span>T</span> Chat (Multiplayer)</div>
+        <div><span>T / /</span> Chat &amp; Commands</div>
         <div><span>F3</span> Debug HUD</div>
       </div>
     </div>
@@ -146,6 +155,34 @@
       <div class="panel-footer">
         <button id="btn-mp-disconnect" class="mc-btn hidden">Disconnect</button>
         <button id="btn-mp-back" class="mc-btn">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Login Screen -->
+  <div id="gh-menu" class="screen-overlay hidden">
+    <div class="panel-card">
+      <h2>GitHub Account</h2>
+      <p class="mp-desc" style="margin-bottom: 14px;">
+        Sign in with a GitHub Personal Access Token (verified via <code>api.github.com/user</code>) or link a public GitHub username for your player profile.
+      </p>
+      <div class="mp-columns">
+        <div class="mp-box">
+          <h3>Sign in with Token</h3>
+          <p class="mp-desc">Verifies your account via GitHub REST API (no special scopes needed).</p>
+          <input id="input-gh-token" type="password" placeholder="ghp_... or github_pat_..." />
+          <button id="btn-gh-token-login" class="mc-btn mc-btn-primary">Sign In</button>
+        </div>
+        <div class="mp-box">
+          <h3>Quick Username Link</h3>
+          <p class="mp-desc">Loads your public GitHub avatar and display name.</p>
+          <input id="input-gh-username" type="text" maxlength="39" placeholder="e.g. octocat" />
+          <button id="btn-gh-user-login" class="mc-btn">Use Username</button>
+        </div>
+      </div>
+      <p id="gh-status" class="mp-status"></p>
+      <div class="panel-footer">
+        <button id="btn-gh-back" class="mc-btn">Back</button>
       </div>
     </div>
   </div>

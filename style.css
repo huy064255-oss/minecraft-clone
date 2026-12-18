@@ -343,6 +343,38 @@ body {
   gap: 10px;
 }
 
+/* GitHub Account Bar */
+.gh-account-bar {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 25;
+}
+
+.gh-user-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(24, 24, 30, 0.85);
+  border: 2px solid #52525b;
+  padding: 4px 8px;
+}
+
+.gh-user-badge img {
+  width: 24px;
+  height: 24px;
+  border-radius: 3px;
+}
+
+.gh-user-badge span {
+  font-size: 13px;
+  font-weight: bold;
+  color: #7ee787;
+}
+
 @media (max-width: 600px) {
   .mp-columns,
   .create-world-row {

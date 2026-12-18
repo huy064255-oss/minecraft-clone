@@ -6,6 +6,8 @@ import {
   INVENTORY_BLOCKS,
   getBlockTile,
 } from './blocks.js';
+import { executeChatCommand } from './commands.js';
+import { GitHubAuth } from './githubAuth.js';
 import { MultiplayerManager } from './multiplayer.js';
 import { GAME_MODES, Player } from './player.js';
 import { raycastVoxel } from './raycast.js';
@@ -33,6 +35,7 @@ const inventoryMenu = document.getElementById('inventory-menu');
 const deathMenu = document.getElementById('death-menu');
 const worldsMenu = document.getElementById('worlds-menu');
 const mpMenu = document.getElementById('mp-menu');
+const ghMenu = document.getElementById('gh-menu');
 const deathReasonEl = document.getElementById('death-reason');
 const controlsPanel = document.getElementById('controls-panel');
 const splashTextEl = document.getElementById('splash-text');
@@ -72,6 +75,18 @@ const mpBadge = document.getElementById('mp-badge');
 const chatBox = document.getElementById('chat-box');
 const chatMessagesEl = document.getElementById('chat-messages');
 const chatInput = document.getElementById('chat-input');
+
+const ghUserBadge = document.getElementById('gh-user-badge');
+const ghAvatarEl = document.getElementById('gh-avatar');
+const ghUsernameEl = document.getElementById('gh-username');
+const btnGhLogout = document.getElementById('btn-gh-logout');
+const btnMenuGh = document.getElementById('btn-menu-gh');
+const inputGhToken = document.getElementById('input-gh-token');
+const btnGhTokenLogin = document.getElementById('btn-gh-token-login');
+const inputGhUsername = document.getElementById('input-gh-username');
+const btnGhUserLogin = document.getElementById('btn-gh-user-login');
+const ghStatusEl = document.getElementById('gh-status');
+const btnGhBack = document.getElementById('btn-gh-back');
 
 const crosshair = document.getElementById('crosshair');
 const statusBarsEl = document.getElementById('status-bars');
@@ -138,6 +153,28 @@ function loadWorldIntoScene(seed, editsArray) {
 const activeSave = storage.getActiveWorld();
 loadWorldIntoScene(activeSave.seed, activeSave.edits);
 saveStatus.textContent = `Active World: "${activeSave.name}" (Seed: ${activeSave.seed})`;
+
+// GitHub Auth
+const ghAuth = new GitHubAuth();
+
+function getLocalPlayerName() {
+  return ghAuth.user?.login || inputPlayerName.value.trim() || 'Player';
+}
+
+function updateGitHubUI() {
+  if (ghAuth.user) {
+    ghAvatarEl.src = ghAuth.user.avatarUrl;
+    ghUsernameEl.textContent = `@${ghAuth.user.login}${ghAuth.user.authenticated ? ' ✓' : ''}`;
+    ghUserBadge.classList.remove('hidden');
+    btnMenuGh.classList.add('hidden');
+    inputPlayerName.value = ghAuth.user.login;
+  } else {
+    ghUserBadge.classList.add('hidden');
+    btnMenuGh.classList.remove('hidden');
+  }
+}
+
+updateGitHubUI();
 
 // Player
 const player = new Player(camera, world);
@@ -390,6 +427,7 @@ function setGameState(nextState) {
   deathMenu.classList.toggle('hidden', nextState !== 'dead');
   worldsMenu.classList.toggle('hidden', nextState !== 'worlds');
   mpMenu.classList.toggle('hidden', nextState !== 'mp');
+  ghMenu.classList.toggle('hidden', nextState !== 'gh');
 
   updateHudVisibility();
 
@@ -408,7 +446,6 @@ function setGameState(nextState) {
     if (document.pointerLockElement === renderer.domElement) {
       document.exitPointerLock();
     }
-    chatInput.value = '';
     chatInput.focus();
   }
   if (nextState === 'dead') {
@@ -530,7 +567,7 @@ btnWorldsBack.addEventListener('click', () => setGameState('menu'));
 
 // Multiplayer Screen Listeners
 btnMpHost.addEventListener('click', () => {
-  mp.hostGame(inputPlayerName.value, () => ({
+  mp.hostGame(getLocalPlayerName(), () => ({
     seed: world.seed,
     edits: Array.from(world.edits.entries()),
   }));
@@ -542,7 +579,7 @@ btnMpCopy.addEventListener('click', () => {
 });
 
 btnMpJoin.addEventListener('click', () => {
-  mp.joinGame(inputRoomCode.value, inputPlayerName.value);
+  mp.joinGame(inputRoomCode.value, getLocalPlayerName());
 });
 
 btnMpDisconnect.addEventListener('click', () => {
@@ -554,13 +591,91 @@ btnMpDisconnect.addEventListener('click', () => {
 
 btnMpBack.addEventListener('click', () => setGameState(mpReturnState));
 
-// Chat Input
+// GitHub Auth Listeners
+btnMenuGh.addEventListener('click', () => {
+  ghStatusEl.textContent = '';
+  setGameState('gh');
+});
+
+btnGhLogout.addEventListener('click', () => {
+  ghAuth.logout();
+  updateGitHubUI();
+});
+
+btnGhTokenLogin.addEventListener('click', async () => {
+  ghStatusEl.textContent = 'Verifying token with GitHub...';
+  ghStatusEl.style.color = '#93c5fd';
+  try {
+    const user = await ghAuth.loginWithToken(inputGhToken.value);
+    inputGhToken.value = '';
+    updateGitHubUI();
+    ghStatusEl.textContent = `Signed in as @${user.login}!`;
+    setGameState('menu');
+  } catch (err) {
+    ghStatusEl.textContent = err.message;
+    ghStatusEl.style.color = '#fca5a5';
+  }
+});
+
+btnGhUserLogin.addEventListener('click', async () => {
+  ghStatusEl.textContent = 'Looking up GitHub user...';
+  ghStatusEl.style.color = '#93c5fd';
+  try {
+    const user = await ghAuth.loginWithUsername(inputGhUsername.value);
+    updateGitHubUI();
+    ghStatusEl.textContent = `Linked @${user.login}!`;
+    setGameState('menu');
+  } catch (err) {
+    ghStatusEl.textContent = err.message;
+    ghStatusEl.style.color = '#fca5a5';
+  }
+});
+
+btnGhBack.addEventListener('click', () => setGameState('menu'));
+
+// Chat & Commands Input
+function handleChatSubmit(raw) {
+  const text = raw.trim();
+  if (!text) return;
+
+  if (text.startsWith('/')) {
+    executeChatCommand(text, {
+      player,
+      world,
+      systemMsg: (msg) => appendChatLine('System', msg),
+      setGameMode: (mode) => {
+        player.setGameMode(mode);
+        localStorage.setItem(MODE_SAVE_KEY, mode);
+        updateModeButtons();
+        updateHudVisibility();
+      },
+      giveBlock: (blockId) => {
+        hotbarBlocks[selectedSlot] = blockId;
+        localStorage.setItem(HOTBAR_SAVE_KEY, JSON.stringify(hotbarBlocks));
+        buildHotbar();
+      },
+      clearChat: () => {
+        chatMessagesEl.innerHTML = '';
+      },
+    });
+    return;
+  }
+
+  if (mp.isConnected) {
+    mp.sendChat(text);
+  } else {
+    appendChatLine(getLocalPlayerName(), text);
+  }
+}
+
 chatInput.addEventListener('keydown', (e) => {
   e.stopPropagation();
   if (e.code === 'Enter') {
-    mp.sendChat(chatInput.value);
+    handleChatSubmit(chatInput.value);
+    chatInput.value = '';
     startOrResumeGame();
   } else if (e.code === 'Escape') {
+    chatInput.value = '';
     startOrResumeGame();
   }
 });
@@ -606,6 +721,14 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyT' && gameState === 'playing') {
     e.preventDefault();
+    chatInput.value = '';
+    setGameState('chat');
+    return;
+  }
+
+  if (e.code === 'Slash' && gameState === 'playing') {
+    e.preventDefault();
+    chatInput.value = '/';
     setGameState('chat');
     return;
   }
@@ -744,7 +867,7 @@ function animate(now) {
     fpsTimer = 0;
   }
 
-  if (gameState === 'menu' || gameState === 'worlds' || gameState === 'mp') {
+  if (gameState === 'menu' || gameState === 'worlds' || gameState === 'mp' || gameState === 'gh') {
     // 3D Panorama camera slowly orbiting over the voxel world
     panoramaYaw += dt * 0.1;
     const surface = world.getSurfaceHeight(8, 8);
