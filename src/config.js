@@ -2,5 +2,5 @@
 // (or enter them in the in-game GitHub OAuth settings).
 export const GITHUB_OAUTH_CONFIG = {
   clientId: '', // e.g. 'Ov23liXXXXXXXXXXXXXX'
-  proxyUrl: '', // e.g. 'https://oauth.yourdomain.com/oauth/token'
+  proxyUrl: 'https://voxelcraft-github-oauth.huy064255-oss.workers.dev/oauth/token',
 };
